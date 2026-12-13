@@ -1,0 +1,41 @@
+plugins {
+    id 'java'
+}
+
+group = "com.mediai.senior"
+
+java {
+    toolchain {
+        languageVersion.set(JavaLanguageVersion.of(25))
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    
+    implementation 'com.amazonaws:aws-lambda-java-core:1.4.1'
+    implementation 'com.amazonaws:aws-lambda-java-events:3.16.1'
+testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+// Lambda espera las clases en la raíz y las dependencias en lib/
+tasks.register('buildZip', Zip) {
+    archiveFileName = 'mediai-senior-backend.zip'
+    from sourceSets.main.output
+    into('lib') {
+        from configurations.runtimeClasspath
+    }
+}
+
+tasks.named('build') {
+    dependsOn 'buildZip'
+}
