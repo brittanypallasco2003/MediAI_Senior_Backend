@@ -1,7 +1,45 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 
+Parameters:
+
+  OrigenPWA:
+    Type: String
+    Description: Origen del frontend permitido por CORS, sin barra final (por ejemplo https://app.ejemplo.com)
+    AllowedPattern: ^https?://[^/*\s]+$
+    ConstraintDescription: Debe ser un origen completo, con http o https, sin barra final ni comodines
+
 Resources:
+
+  Photos:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      LifecycleConfiguration:
+        Rules:
+          - Id: borrar-fotos-7-dias
+            Status: Enabled
+            Prefix: fotos/
+            ExpirationInDays: 7
+          - Id: borrar-audios-30-dias
+            Status: Enabled
+            Prefix: voz/
+            ExpirationInDays: 30
+      CorsConfiguration:
+        CorsRules:
+          - AllowedMethods: [PUT, GET]
+            AllowedOrigins: [!Ref OrigenPWA]
+            AllowedHeaders: ['*']
+            MaxAge: 3000
+
+      
   Api:
     Type: AWS::Serverless::HttpApi
 
