@@ -22,6 +22,7 @@ import com.mediai.senior.domain.enums.MealMoment;
 import com.mediai.senior.domain.enums.MedicineForm;
 import com.mediai.senior.domain.models.Medicine;
 import com.mediai.senior.domain.models.Prescription;
+import com.mediai.senior.domain.valueobjects.MedicineChange;
 import com.mediai.senior.domain.valueobjects.ProcessStep;
 import com.mediai.senior.domain.valueobjects.ReadingResult.IllegibleReason;
 
@@ -44,7 +45,7 @@ class PhraseBuilderTest {
         assertEquals(List.of(
                 "Tome una pastilla de Losartán.",
                 "A las 6 de la mañana, 2 de la tarde y 10 de la noche.",
-                "Hasta el viernes 18 de diciembre."), phrasesOf(every(8, 5)));
+                "Hasta el sábado 19 de diciembre."), phrasesOf(every(8, 5)));
     }
 
     @Test
@@ -104,13 +105,13 @@ class PhraseBuilderTest {
     void stepsAreNumberedAndSkipFinishedMedicines() {
         Prescription prescription = active(every(8, 2), withMeals(1, MealMoment.LUNCH));
 
-        List<ProcessStep> firstDay = builder.steps(prescription, MONDAY.toLocalDate());
-        List<ProcessStep> thirdDay = builder.steps(prescription, MONDAY.toLocalDate().plusDays(2));
+        List<ProcessStep> firstDay = builder.steps(List.of(prescription), MONDAY.toLocalDate());
+        List<ProcessStep> fourthDay = builder.steps(List.of(prescription), MONDAY.toLocalDate().plusDays(3));
 
         assertEquals(List.of(1, 2), firstDay.stream().map(ProcessStep::stepNumber).toList());
         assertEquals(2, firstDay.getFirst().totalSteps());
-        assertEquals(List.of("id-Metformina"), thirdDay.stream().map(ProcessStep::medicineId).toList());
-        assertEquals(1, thirdDay.getFirst().totalSteps());
+        assertEquals(List.of("id-Metformina"), fourthDay.stream().map(ProcessStep::medicineId).toList());
+        assertEquals(1, fourthDay.getFirst().totalSteps());
     }
 
     @Test
@@ -118,9 +119,9 @@ class PhraseBuilderTest {
         Prescription prescription = active(every(8, 5), withMeals(1, MealMoment.LUNCH));
 
         assertEquals(List.of("Ahora tome una pastilla de Losartán, a las 2 de la tarde."),
-                builder.dueNow(calculator.dosesInWindow(prescription, at(14, 14, 10))));
+                builder.dueNow(calculator.dosesInWindow(List.of(prescription), at(14, 14, 10))));
         assertEquals(List.of("Ahora tome una pastilla de Metformina, con el almuerzo."),
-                builder.dueNow(calculator.dosesInWindow(prescription, at(14, 12, 10))));
+                builder.dueNow(calculator.dosesInWindow(List.of(prescription), at(14, 12, 10))));
     }
 
     @Test
@@ -145,6 +146,41 @@ class PhraseBuilderTest {
                 builder.withoutFixedMoments(List.of(every(48, 5), withMeals(1, MealMoment.LUNCH))));
     }
 
+    @Test
+    void aChangeSaysOnlyWhatIsDifferent() {
+        assertEquals(List.of("Usted ya toma una pastilla de Losartán cada 8 horas.",
+                "La receta nueva dice una vez al día.", "¿Su médico le hizo este cambio?"),
+                builder.askChange(List.of(change(every(8, 5), every(24, 5)))));
+        assertEquals(List.of("Usted ya toma una pastilla de Losartán por 5 días.",
+                "La receta nueva dice sin fecha final.", "¿Su médico le hizo este cambio?"),
+                builder.askChange(List.of(change(every(8, 5), every(8, null)))));
+        assertEquals(List.of("Usted ya usa 2 gotas de Timolol.", "La receta nueva dice una gota.",
+                "¿Su médico le cambió la dosis?"),
+                builder.askChange(List.of(change(detailed("2 gotas", "oftálmica", MedicineForm.DROPS, null, false),
+                        detailed("1 gota", "oftálmica", MedicineForm.DROPS, null, false)))));
+    }
+
+    @Test
+    void aChangedDoseAlsoSaysTheChangedDetails() {
+        assertEquals(List.of("Usted ya usa una gota de Timolol.", "Es para los ojos.", "Indicación: de noche.",
+                "La receta nueva dice 2 gotas.", "Es para los oídos.", "Indicación: de día.",
+                "¿Su médico le hizo este cambio?"),
+                builder.askChange(List.of(change(
+                        detailed("1 gota", "oftálmica", MedicineForm.DROPS, "de noche", false),
+                        detailed("2 gotas", "ótica", MedicineForm.DROPS, "de día", false)))));
+    }
+
+    @Test
+    void aMissingDoseIsSaidInTheQuestion() {
+        Medicine written = detailed("1 tab", "oral", MedicineForm.PILL, null, false);
+        Medicine missing = detailed(null, "oral", MedicineForm.PILL, null, false);
+
+        assertEquals("La receta nueva dice sin cantidad escrita.",
+                builder.askChange(List.of(change(written, missing))).get(1));
+        assertEquals("Usted ya toma Timolol sin cantidad escrita.",
+                builder.askChange(List.of(change(missing, written))).getFirst());
+    }
+
     @ParameterizedTest
     @EnumSource(IllegibleReason.class)
     void everyReasonAsksForAnotherPhoto(IllegibleReason reason) {
@@ -164,6 +200,8 @@ class PhraseBuilderTest {
             assertShort(phrasesOf(medicine));
         assertShort(builder.found(medicines));
         assertShort(builder.withoutFixedMoments(medicines));
+        assertShort(builder.askChange(List.of(new MedicineChange(medicines, medicines.reversed()))));
+        assertShort(builder.keptCurrent(List.of(new MedicineChange(medicines, medicines)), true));
     }
 
     @Test
@@ -176,16 +214,20 @@ class PhraseBuilderTest {
         assertTrue(spoken.contains(text.replaceAll("[.,;:]", "")), spoken);
     }
 
+    private static MedicineChange change(Medicine current, Medicine updated) {
+        return new MedicineChange(List.of(current), List.of(updated));
+    }
+
     private static Medicine named(String name) {
         return medicine(name, 8, null, false, List.of(), 5, "cada 8 horas");
     }
 
     private List<String> phrasesOf(Medicine medicine) {
-        return builder.steps(active(medicine), MONDAY.toLocalDate()).getFirst().phrases();
+        return builder.steps(List.of(active(medicine)), MONDAY.toLocalDate()).getFirst().phrases();
     }
 
     private List<String> next(Prescription prescription, LocalDateTime now) {
-        return builder.nothingNow(calculator.upcomingDoses(prescription, now), now);
+        return builder.nothingNow(calculator.upcomingDoses(List.of(prescription), now), now);
     }
 
     private static LocalDateTime at(int day, int hour, int minute) {

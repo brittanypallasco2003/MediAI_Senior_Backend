@@ -81,61 +81,75 @@ class DoseScheduleCalculatorTest {
     void windowIncludesOneHourOnEachSide() {
         Prescription prescription = active(every(8, 5));
 
-        assertEquals(1, calculator.dosesInWindow(prescription, at(14, 13, 0)).size());
-        assertEquals(1, calculator.dosesInWindow(prescription, at(14, 15, 0)).size());
-        assertEquals(0, calculator.dosesInWindow(prescription, at(14, 12, 59)).size());
-        assertEquals(0, calculator.dosesInWindow(prescription, at(14, 15, 1)).size());
+        assertEquals(1, calculator.dosesInWindow(List.of(prescription), at(14, 13, 0)).size());
+        assertEquals(1, calculator.dosesInWindow(List.of(prescription), at(14, 15, 0)).size());
+        assertEquals(0, calculator.dosesInWindow(List.of(prescription), at(14, 12, 59)).size());
+        assertEquals(0, calculator.dosesInWindow(List.of(prescription), at(14, 15, 1)).size());
     }
 
     @Test
     void windowCrossesMidnight() {
         Prescription prescription = active(timesPerDay(4));
 
-        assertEquals(List.of(at(15, 0, 0)), times(calculator.dosesInWindow(prescription, at(14, 23, 30))));
-        assertEquals(List.of(at(15, 0, 0)), times(calculator.dosesInWindow(prescription, at(15, 0, 30))));
+        assertEquals(List.of(at(15, 0, 0)), times(calculator.dosesInWindow(List.of(prescription), at(14, 23, 30))));
+        assertEquals(List.of(at(15, 0, 0)), times(calculator.dosesInWindow(List.of(prescription), at(15, 0, 30))));
     }
 
     @Test
     void mealDosesUseTheReferenceHour() {
-        List<ScheduledDose> doses = calculator.dosesInWindow(active(withMeals(null, MealMoment.LUNCH)), at(14, 12, 30));
+        List<ScheduledDose> doses = calculator.dosesInWindow(
+                List.of(active(withMeals(null, MealMoment.LUNCH))), at(14, 12, 30));
 
         assertEquals(List.of(at(14, 12, 0)), times(doses));
         assertEquals(MealMoment.LUNCH, doses.getFirst().mealMoment());
     }
 
     @Test
-    void lastDayStillHasDosesAndTheNextDoesNot() {
+    void treatmentStopsAfterItsLastDose() {
         Prescription prescription = active(every(8, 5));
 
-        assertEquals(1, calculator.dosesInWindow(prescription, at(18, 22, 0)).size());
-        assertEquals(0, calculator.dosesInWindow(prescription, at(19, 6, 0)).size());
-        assertEquals(List.of(), calculator.upcomingDoses(prescription, at(18, 23, 30)));
+        assertEquals(1, calculator.dosesInWindow(List.of(prescription), at(19, 6, 0)).size());
+        assertEquals(0, calculator.dosesInWindow(List.of(prescription), at(19, 14, 0)).size());
+        assertEquals(List.of(), calculator.upcomingDoses(List.of(prescription), at(19, 6, 30)));
+    }
+
+    @Test
+    void joinsTheDosesOfSeveralPrescriptions() {
+        Prescription first = active(medicine("Losartán", 24, null, false, List.of(), 5, ""));
+        Prescription second = active(medicine("Metformina", 12, null, false, List.of(), 5, ""));
+
+        List<ScheduledDose> doses = calculator.upcomingDoses(List.of(first, second), at(14, 12, 0));
+
+        assertEquals(List.of("Metformina", "Losartán", "Metformina", "Metformina", "Losartán", "Metformina"),
+                doses.stream().map(dose -> dose.medicine().name()).toList());
+        assertEquals(List.of(at(14, 18, 0), at(15, 6, 0), at(15, 6, 0), at(15, 18, 0), at(16, 6, 0), at(16, 6, 0)),
+                times(doses));
     }
 
     @Test
     void eachMedicineEndsOnItsOwnDate() {
         Prescription prescription = active(every(8, 2), medicine("Metformina", 8, null, false, List.of(), null, ""));
 
-        List<ScheduledDose> doses = calculator.dosesInWindow(prescription, at(16, 14, 0));
+        List<ScheduledDose> doses = calculator.dosesInWindow(List.of(prescription), at(16, 14, 0));
 
         assertEquals(List.of("Metformina"), doses.stream().map(dose -> dose.medicine().name()).toList());
     }
 
     @Test
     void upcomingDosesAreSortedAcrossDays() {
-        List<ScheduledDose> doses = calculator.upcomingDoses(active(every(12, 5)), at(14, 20, 0));
+        List<ScheduledDose> doses = calculator.upcomingDoses(List.of(active(every(12, 5))), at(14, 20, 0));
 
         assertEquals(List.of(at(15, 6, 0), at(15, 18, 0), at(16, 6, 0), at(16, 18, 0)), times(doses));
     }
 
     @Test
     void pendingPrescriptionHasNoDoses() {
-        assertEquals(List.of(), calculator.dosesInWindow(pending(every(8, 5)), MONDAY.withHour(14)));
+        assertEquals(List.of(), calculator.dosesInWindow(List.of(pending(every(8, 5))), MONDAY.withHour(14)));
     }
 
     @Test
     void administrationCoversOnlyItsOwnDose() {
-        List<ScheduledDose> doses = calculator.upcomingDoses(active(every(8, 5)), at(14, 13, 30));
+        List<ScheduledDose> doses = calculator.upcomingDoses(List.of(active(every(8, 5))), at(14, 13, 30));
         DoseAdministration taken = DoseAdministration.of(doses.getFirst(), at(14, 13, 30));
 
         assertTrue(taken.covers(doses.getFirst()));

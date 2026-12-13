@@ -35,14 +35,14 @@ public final class Fixtures {
     public static Medicine medicine(String name, Integer waitingTimeHours, Integer timesPerDay, boolean asNeeded,
             List<MealMoment> moments, Integer durationDays, String originalText) {
         return CALCULATOR.schedule(new Medicine("id-" + name, name, "1 tab", "VO", MedicineForm.PILL,
-                waitingTimeHours, timesPerDay, asNeeded, moments, List.of(), durationDays, null,
+                waitingTimeHours, timesPerDay, asNeeded, moments, List.of(), durationDays, null, null,
                 StatusEnum.PENDING, originalText, false), DoseScheduleCalculator.FIRST_HOUR);
     }
 
     public static Medicine detailed(String dose, String route, MedicineForm form, String instructions,
             boolean unreadableDetails) {
         return CALCULATOR.schedule(new Medicine("id", "Timolol", dose, route, form, 12, null, false, List.of(),
-                List.of(), 5, instructions, StatusEnum.PENDING, "cada 12 horas", unreadableDetails),
+                List.of(), 5, null, instructions, StatusEnum.PENDING, "cada 12 horas", unreadableDetails),
                 DoseScheduleCalculator.FIRST_HOUR);
     }
 
@@ -53,6 +53,10 @@ public final class Fixtures {
 
     /** Confirmada el lunes 14 de diciembre de 2026 a las 8:00. */
     public static Prescription active(Medicine... medicines) {
-        return pending(medicines).confirm(MONDAY);
+        return activeSince(MONDAY, medicines);
+    }
+
+    public static Prescription activeSince(LocalDateTime confirmedAt, Medicine... medicines) {
+        return pending(medicines).confirm(confirmedAt, List.of(medicines));
     }
 }
