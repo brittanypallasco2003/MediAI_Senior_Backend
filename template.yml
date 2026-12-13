@@ -1,0 +1,29 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+
+Resources:
+  Api:
+    Type: AWS::Serverless::HttpApi
+
+  MediAILogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}
+      RetentionInDays: 30
+
+  MediAIFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: com.mediai.senior.infrastructure.adapters.input.lambda.Handler::handleRequest
+      Runtime: java25
+      MemorySize: 2048
+      Timeout: 29
+      LoggingConfig:
+        LogGroup: !Ref MediAILogGroup
+      Events:
+        Hola: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /hola } }
+
+Outputs:
+  UrlApi:
+    Value: !Sub https://${Api}.execute-api.${AWS::Region}.amazonaws.com
