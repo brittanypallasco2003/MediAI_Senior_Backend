@@ -3,6 +3,7 @@ plugins {
 }
 
 group = "com.mediai.senior"
+version = "1.0.0"
 
 java {
     toolchain {
@@ -14,28 +15,30 @@ repositories {
     mavenCentral()
 }
 
+def anthropicVersion = '3.21.0'
+
 dependencies {
-    
+    // AWS Lambda
     implementation 'com.amazonaws:aws-lambda-java-core:1.4.1'
     implementation 'com.amazonaws:aws-lambda-java-events:3.16.1'
-testImplementation platform('org.junit:junit-bom:5.11.4')
+    // Claude Amazon Bedrock
+    implementation "com.anthropic:anthropic-java:${anthropicVersion}"
+    implementation "com.anthropic:anthropic-java-bedrock:${anthropicVersion}"
+
+    // AWS SDK v2: DynamoDB, S3, Polly, con el cliente HTTP liviano para arrancar rápido
+    implementation platform('software.amazon.awssdk:bom:2.60.4')
+    implementation 'software.amazon.awssdk:dynamodb'
+    implementation 'software.amazon.awssdk:dynamodb-enhanced' 
+    implementation 'software.amazon.awssdk:s3'
+    implementation 'software.amazon.awssdk:polly'
+    implementation 'software.amazon.awssdk:url-connection-client'
+
+    // Testing
+    testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 tasks.named('test') {
     useJUnitPlatform()
-}
-
-// Lambda espera las clases en la raíz y las dependencias en lib/
-tasks.register('buildZip', Zip) {
-    archiveFileName = 'mediai-senior-backend.zip'
-    from sourceSets.main.output
-    into('lib') {
-        from configurations.runtimeClasspath
-    }
-}
-
-tasks.named('build') {
-    dependsOn 'buildZip'
 }
