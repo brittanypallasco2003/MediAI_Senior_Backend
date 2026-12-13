@@ -9,12 +9,10 @@ import com.mediai.senior.domain.enums.MedicineForm;
 import com.mediai.senior.domain.enums.StatusEnum;
 import com.mediai.senior.domain.models.Medicine;
 
-/**
- * Lo que se leyó de la foto. Si algo esencial no es confiable, la lectura completa queda
- * ilegible y se descartan los medicamentos, para que ningún dato dudoso llegue al usuario.
- *
- * @param reason null si la lectura es legible
- */
+/// Lo que se leyó de la foto. Si el nombre, la dosis o la frecuencia de una medicina es dudoso, se descarta
+/// la lectura completa.
+///
+/// @param reason null si la lectura es legible
 public record ReadingResult(List<MedicineReading> medicines, IllegibleReason reason) {
 
     public ReadingResult {
@@ -40,7 +38,7 @@ public record ReadingResult(List<MedicineReading> medicines, IllegibleReason rea
         UNCLEAR,
     }
 
-    /** Un dato leído. Si falta la confianza, se trata como baja. */
+    /// Sin confianza indicada, el dato se trata como dudoso.
     public record Field<T>(T value, Confidence confidence) {
 
         public Field {
@@ -56,7 +54,7 @@ public record ReadingResult(List<MedicineReading> medicines, IllegibleReason rea
             return new Field<>(null, Confidence.ABSENT);
         }
 
-        /** El valor, o null si no está escrito o no es confiable. */
+        /// Es null si el dato es dudoso o no está escrito.
         public T reliableValue() {
             return confidence == Confidence.HIGH ? value : null;
         }
@@ -66,7 +64,7 @@ public record ReadingResult(List<MedicineReading> medicines, IllegibleReason rea
         }
     }
 
-    /** @param text frecuencia tal como está escrita */
+    /// @param text frecuencia tal como está escrita
     public record Frequency(
             String text,
             Integer waitingTimeHours,
@@ -95,12 +93,12 @@ public record ReadingResult(List<MedicineReading> medicines, IllegibleReason rea
             instructions = orLow(instructions);
         }
 
-        /** Sin nombre tampoco sirve: el usuario no sabría de qué medicina se habla. */
+        /// El nombre es obligatorio. La dosis y la frecuencia pueden faltar, pero no ser dudosas.
         boolean isReliable() {
             return name.confidence() == Confidence.HIGH && !dose.isLow() && !frequency.isLow();
         }
 
-        /** Las horas se calculan después, con DoseScheduleCalculator. */
+        /// Las horas quedan vacías: las asigna `DoseScheduleCalculator`.
         public Medicine toMedicine(String id) {
             Frequency read = frequency.reliableValue();
             boolean unreadableDetails = Stream.of(route, durationDays, instructions).anyMatch(Field::isLow);
@@ -116,6 +114,7 @@ public record ReadingResult(List<MedicineReading> medicines, IllegibleReason rea
                     read == null ? List.of() : read.mealMoments(),
                     List.of(),
                     durationDays.reliableValue(),
+                    null,
                     instructions.reliableValue(),
                     StatusEnum.PENDING,
                     read == null ? null : read.text(),
