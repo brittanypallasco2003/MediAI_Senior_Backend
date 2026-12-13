@@ -24,17 +24,18 @@ import java.util.stream.Stream;
 import com.mediai.senior.domain.enums.MealMoment;
 import com.mediai.senior.domain.models.Medicine;
 import com.mediai.senior.domain.models.Prescription;
+import com.mediai.senior.domain.valueobjects.MedicineChange;
 import com.mediai.senior.domain.valueobjects.ProcessStep;
 import com.mediai.senior.domain.valueobjects.ReadingResult.IllegibleReason;
 import com.mediai.senior.domain.valueobjects.ScheduledDose;
 
-/** Decide qué se le dice al usuario y en qué orden, en frases cotidianas de menos de 20 palabras. */
+/// Decide qué se le dice al usuario y en qué orden.
 public final class PhraseBuilder {
 
     private static final int MOMENTS_PER_PHRASE = 3;
     private static final String ASK_PHARMACIST = "Pregunte a su farmacéutico.";
 
-    /** "Encontré 3 medicinas: Losartán, Metformina y Omeprazol." */
+    /// "Encontré 3 medicinas: Losartán, Metformina y Omeprazol."
     public List<String> found(List<Medicine> medicines) {
         String amount = medicines.size() == 1 ? "una medicina" : medicines.size() + " medicinas";
         String names = join(medicines.stream().map(Medicine::name).toList());
@@ -55,20 +56,49 @@ public final class PhraseBuilder {
         return phrases(Stream.of("Pida ayuda a su farmacéutico o a un familiar"));
     }
 
-    /** Un paso por cada medicamento vigente ese día. */
-    public List<ProcessStep> steps(Prescription prescription, LocalDate today) {
-        List<Medicine> medicines = prescription.medicinesOn(today);
-        return IntStream.range(0, medicines.size())
-                .mapToObj(index -> {
-                    Medicine medicine = medicines.get(index);
-                    return new ProcessStep(index + 1, medicines.size(), medicine.id(),
-                            describe(medicine, prescription.startDate().toLocalDate()), medicine.form(),
-                            medicine.hours(), medicine.followsMeals() ? medicine.mealMoments() : List.of());
-                })
-                .toList();
+    public List<String> prescriptionSaved() {
+        return phrases(Stream.of("Listo, su receta quedó guardada"));
     }
 
-    /** Lo que toca en la ventana actual, una frase por toma. */
+    public List<String> alreadySaved() {
+        return phrases(Stream.of("Esta receta ya está guardada"));
+    }
+
+    /// Termina con una sola pregunta, que se responde con "Sí" o "No".
+    public List<String> askChange(List<MedicineChange> changes) {
+        boolean onlyDoses = changes.stream().map(ChangeWording::of).allMatch(ChangeWording::onlyDose);
+        boolean one = changes.size() == 1;
+        String question = onlyDoses
+                ? "¿Su médico le cambió " + (one ? "la dosis?" : "estas dosis?")
+                : "¿Su médico le hizo " + (one ? "este cambio?" : "estos cambios?");
+        return phrases(Stream.concat(
+                changes.stream().map(ChangeWording::of)
+                        .flatMap(wording -> Stream.concat(wording.before().stream(), wording.after().stream())),
+                Stream.of(question)));
+    }
+
+    /// @param othersSaved la receta nueva traía otras medicinas y esas sí se guardaron
+    public List<String> keptCurrent(List<MedicineChange> changes, boolean othersSaved) {
+        List<String> names = changes.stream()
+                .flatMap(change -> change.current().stream()).map(Medicine::name).distinct().toList();
+        return phrases(Stream.of(
+                join(names) + (names.size() == 1 ? " sigue" : " siguen") + " igual que antes",
+                othersSaved ? "Guardé lo demás de la receta nueva" : "No guardé la receta nueva",
+                ASK_PHARMACIST));
+    }
+
+    /// La numeración es una sola para todas las recetas.
+    public List<ProcessStep> steps(List<Prescription> prescriptions, LocalDate today) {
+        int total = prescriptions.stream().mapToInt(prescription -> prescription.medicinesOn(today).size()).sum();
+        List<ProcessStep> steps = new ArrayList<>();
+        for (Prescription prescription : prescriptions)
+            for (Medicine medicine : prescription.medicinesOn(today))
+                steps.add(new ProcessStep(steps.size() + 1, total, prescription.id(), medicine.id(),
+                        describe(medicine), medicine.form(), medicine.hours(),
+                        medicine.followsMeals() ? medicine.mealMoments() : List.of()));
+        return List.copyOf(steps);
+    }
+
     public List<String> dueNow(List<ScheduledDose> doses) {
         return phrases(doses.stream().flatMap(dose -> {
             Medicine medicine = dose.medicine();
@@ -80,7 +110,7 @@ public final class PhraseBuilder {
         }));
     }
 
-    /** No toca nada: anuncia todas las tomas del próximo momento. Recibe las tomas en orden. */
+    /// @param upcoming tomas pendientes, de la más cercana a la más lejana
     public List<String> nothingNow(List<ScheduledDose> upcoming, LocalDateTime now) {
         Stream<String> next = upcoming.stream()
                 .filter(dose -> dose.dateTime().equals(upcoming.getFirst().dateTime()))
@@ -88,7 +118,7 @@ public final class PhraseBuilder {
         return phrases(Stream.concat(Stream.of("Ahora no le toca ninguna medicina con hora fija"), next));
     }
 
-    /** Recuerda las medicinas sin hora calculable, para que "no le toca nada" no las oculte. */
+    /// Evita que "no le toca ninguna medicina" oculte las que no tienen hora fija.
     public List<String> withoutFixedMoments(List<Medicine> medicines) {
         return phrases(medicines.stream()
                 .filter(medicine -> !medicine.hasFixedMoments())
@@ -99,7 +129,7 @@ public final class PhraseBuilder {
                                 : Stream.of("La receta dice: " + medicine.originalText()))));
     }
 
-    private List<String> describe(Medicine medicine, LocalDate firstDay) {
+    private List<String> describe(Medicine medicine) {
         List<String> sentences = new ArrayList<>();
         List<String> missing = new ArrayList<>();
 
@@ -126,7 +156,7 @@ public final class PhraseBuilder {
         if (!isBlank(medicine.instructions()))
             sentences.add("Indicación: " + medicine.instructions());
 
-        medicine.lastDay(firstDay).ifPresentOrElse(
+        medicine.lastDay().ifPresentOrElse(
                 lastDay -> sentences.add("Hasta el " + date(lastDay)),
                 () -> missing.add("la fecha final"));
 
@@ -140,7 +170,7 @@ public final class PhraseBuilder {
         return phrases(sentences.stream());
     }
 
-    /** Agrupa de a tres momentos: "A las 6 de la mañana, 2 de la tarde y 10 de la noche". */
+    /// "A las 6 de la mañana, 2 de la tarde y 10 de la noche".
     private static <T> List<String> momentSentences(List<T> moments, Function<T, String> toPhrase, String article) {
         return IntStream.iterate(0, start -> start < moments.size(), start -> start + MOMENTS_PER_PHRASE)
                 .mapToObj(start -> {

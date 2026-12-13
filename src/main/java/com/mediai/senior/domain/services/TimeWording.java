@@ -8,10 +8,10 @@ import java.util.List;
 
 import com.mediai.senior.domain.valueobjects.ScheduledDose;
 
-/** Dice horas y fechas como se hablan: "2 de la tarde", "viernes 18 de diciembre". */
+/// Horas y fechas como se hablan: "2 de la tarde", "viernes 18 de diciembre".
 final class TimeWording {
 
-    // Nombres propios en vez de Locale: así no dependen de los datos de idioma del runtime.
+    /// No usa `Locale` para no depender de los datos de idioma del runtime.
     private static final List<String> DAYS =
             List.of("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo");
     private static final List<String> MONTHS = List.of("enero", "febrero", "marzo", "abril", "mayo", "junio",

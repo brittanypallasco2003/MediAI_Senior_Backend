@@ -4,13 +4,10 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 
-/**
- * Toma marcada con "Ya me la tomé".
- *
- * @param date           fecha programada de la toma
- * @param scheduledHour  hora programada; con la fecha identifica la toma y evita duplicarla
- * @param administeredAt momento real en que se marcó
- */
+/// Toma marcada con "Ya me la tomé".
+///
+/// @param scheduledHour  con la medicina y la fecha, identifica la toma
+/// @param administeredAt momento real en que se marcó
 public record DoseAdministration(
         String medicineId,
         String medicineName,

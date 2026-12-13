@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.stream.Stream;
 
-/** Arma frases de menos de 20 palabras, con mayúscula inicial y punto final. */
+/// Frases de menos de 20 palabras, para que sean fáciles de seguir al oírlas.
 final class ShortPhrases {
 
     private static final int MAX_WORDS = 19;
@@ -19,7 +19,7 @@ final class ShortPhrases {
         return sentences.flatMap(sentence -> split(sentence).stream()).filter(phrase -> !phrase.isEmpty()).toList();
     }
 
-    /** "Losartán, Metformina y Omeprazol", o "e" si la última empieza con el sonido "i". */
+    /// "Losartán, Metformina y Omeprazol", o "e" si la última empieza con el sonido "i".
     static String join(List<String> items) {
         if (items.size() < 2)
             return String.join("", items);
@@ -28,7 +28,7 @@ final class ShortPhrases {
         return String.join(", ", items.subList(0, items.size() - 1)) + and + last;
     }
 
-    /** Minúsculas y sin tildes, para comparar textos escritos de distintas formas. */
+    /// Permite comparar textos escritos con o sin tildes y mayúsculas.
     static String normalize(String text) {
         return Normalizer.normalize(text.strip().toLowerCase(Locale.ROOT), Normalizer.Form.NFD)
                 .replaceAll("\\p{M}", "");
@@ -38,7 +38,7 @@ final class ShortPhrases {
         return text == null || text.isBlank();
     }
 
-    /** Garantiza el límite de palabras aunque la receta traiga un texto largo. */
+    /// La receta puede traer textos más largos que el límite.
     private static List<String> split(String sentence) {
         List<String> words = Arrays.asList(sentence.strip().split("\\s+"));
         List<String> phrases = new ArrayList<>();
@@ -52,7 +52,7 @@ final class ShortPhrases {
         return phrases;
     }
 
-    /** Corta en el último signo de puntuación; si no hay, evita separar un número de su unidad. */
+    /// Un número no se separa de su unidad.
     private static int cut(List<String> words, int start) {
         int limit = start + MAX_WORDS;
         for (int end = limit; end > start + 1; end--)
@@ -66,6 +66,8 @@ final class ShortPhrases {
 
     private static String asPhrase(List<String> words) {
         String text = String.join(" ", words).replaceFirst("[\\s,;.:]+$", "");
-        return text.isEmpty() ? "" : text.substring(0, 1).toUpperCase(Locale.ROOT) + text.substring(1) + ".";
+        if (text.isEmpty())
+            return "";
+        return text.substring(0, 1).toUpperCase(Locale.ROOT) + text.substring(1) + (text.endsWith("?") ? "" : ".");
     }
 }
