@@ -16,14 +16,13 @@ import com.mediai.senior.domain.valueobjects.ScheduledDose;
 
 public final class DoseScheduleCalculator {
 
-    /** Primera toma del día: "cada 8 horas" son las 6:00, 14:00 y 22:00. */
+    /// Primera toma del día: "cada 8 horas" son las 6:00, 14:00 y 22:00.
     public static final LocalTime FIRST_HOUR = LocalTime.of(6, 0);
 
-    private static final Duration WINDOW = Duration.ofHours(1);
-    /** Dos días alcanzan para encontrar otra toma aunque la siguiente ya esté marcada. */
-    private static final Duration LOOK_AHEAD = Duration.ofDays(2);
+    /// Dos días alcanzan para encontrar otra toma aunque la siguiente ya esté marcada.
+    public static final Duration LOOK_AHEAD = Duration.ofDays(2);
 
-    /** Asigna las horas de reloj, o ninguna si la receta no permite calcularlas sin inventar. */
+    /// Queda sin horas si va con comidas, si es solo cuando hay un síntoma o si habría que inventarlas.
     public Medicine schedule(Medicine medicine, LocalTime firstHour) {
         OptionalInt interval = medicine.intervalBetweenDoses();
         if (medicine.asNeeded() || !medicine.mealMoments().isEmpty() || interval.isEmpty())
@@ -35,19 +34,23 @@ public final class DoseScheduleCalculator {
                 .toList());
     }
 
-    /** Tomas a una hora o menos de este momento. Compara fecha y hora, así funciona a medianoche. */
-    public List<ScheduledDose> dosesInWindow(Prescription prescription, LocalDateTime now) {
-        return dosesBetween(prescription, now.minus(WINDOW), now.plus(WINDOW));
+    /// Compara fecha y hora para que funcione cerca de la medianoche.
+    public List<ScheduledDose> dosesInWindow(List<Prescription> prescriptions, LocalDateTime now) {
+        return dosesBetween(prescriptions, now.minus(Medicine.DOSE_WINDOW), now.plus(Medicine.DOSE_WINDOW));
     }
 
-    /** Próximas tomas, de la más cercana a la más lejana. */
-    public List<ScheduledDose> upcomingDoses(Prescription prescription, LocalDateTime now) {
-        return dosesBetween(prescription, now, now.plus(LOOK_AHEAD));
+    /// De la más cercana a la más lejana.
+    public List<ScheduledDose> upcomingDoses(List<Prescription> prescriptions, LocalDateTime now) {
+        return dosesBetween(prescriptions, now, now.plus(LOOK_AHEAD));
     }
 
-    private List<ScheduledDose> dosesBetween(Prescription prescription, LocalDateTime from, LocalDateTime to) {
+    private List<ScheduledDose> dosesBetween(List<Prescription> prescriptions, LocalDateTime from, LocalDateTime to) {
+        List<Medicine> medicines = prescriptions.stream()
+                .flatMap(prescription -> prescription.activeMedicines().stream())
+                .toList();
         return from.toLocalDate().datesUntil(to.toLocalDate().plusDays(1))
-                .flatMap(date -> prescription.medicinesOn(date).stream().flatMap(medicine -> dosesOf(medicine, date)))
+                .flatMap(date -> medicines.stream().flatMap(medicine -> dosesOf(medicine, date)))
+                .filter(dose -> dose.medicine().isWithinTreatment(dose.dateTime()))
                 .filter(dose -> !dose.dateTime().isBefore(from) && !dose.dateTime().isAfter(to))
                 .sorted(Comparator.comparing(ScheduledDose::dateTime))
                 .toList();

@@ -13,10 +13,10 @@ import java.util.regex.Pattern;
 import com.mediai.senior.domain.enums.MedicineForm;
 import com.mediai.senior.domain.models.Medicine;
 
-/** Traduce la dosis y la vía de la receta a palabras cotidianas: "1 tab" es "una pastilla". */
+/// Lleva la receta a palabras cotidianas: "1 tab" es "una pastilla".
 final class MedicineWording {
 
-    /** Las abreviaturas van en minúsculas y sin tildes. */
+    /// Las abreviaturas van en minúsculas y sin tildes.
     private enum Unit {
         PILL("pastilla", "pastillas", true,
                 "tab", "tabs", "tableta", "tabletas", "comprimido", "comprimidos", "pastilla", "pastillas"),
@@ -52,7 +52,7 @@ final class MedicineWording {
         }
     }
 
-    /** Solo cantidades simples, como "1 tab". Cualquier otra dosis se lee tal como está escrita. */
+    /// Cualquier otra dosis se lee tal como está escrita.
     private static final Pattern SIMPLE_DOSE =
             Pattern.compile("(1/2|½|media|medio|una|un|\\d+(?:[.,]\\d+)?)\\s*([a-z]+)\\.?");
 
@@ -75,7 +75,7 @@ final class MedicineWording {
     private MedicineWording() {
     }
 
-    /** "Tome" solo si se traga; unas gotas para los ojos o una crema se "usan". */
+    /// "Tome" es solo para lo que se traga; una crema o unas gotas para los ojos se "usan".
     static String verb(Medicine medicine) {
         boolean swallowed = isBlank(medicine.route())
                 ? SWALLOWED_FORMS.contains(medicine.form())
@@ -102,7 +102,7 @@ final class MedicineWording {
     }
 
     static String routePhrase(String route) {
-        return ROUTE_PHRASES.getOrDefault(routeKey(route), "Vía " + routeKey(route));
+        return isOral(route) ? "Es por la boca." : ROUTE_PHRASES.getOrDefault(routeKey(route), "Vía " + routeKey(route));
     }
 
     private static String routeKey(String route) {
