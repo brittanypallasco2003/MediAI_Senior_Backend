@@ -4,5 +4,4 @@ public enum StatusEnum {
     ACTIVE,
     INACTIVE,
     PENDING,
-    ILEGIBLE,
 }

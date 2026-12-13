@@ -2,10 +2,8 @@ package com.mediai.senior.domain.enums;
 
 import java.time.LocalTime;
 
-/**
- * Momento del día que la receta menciona en vez de una hora.
- * La hora de referencia solo sirve para saber qué toca ahora: nunca se le dice al usuario.
- */
+/// Momento del día que la receta menciona en vez de una hora.
+/// La hora de referencia solo sirve para saber qué toca ahora: no se le dice al usuario.
 public enum MealMoment {
     FASTING("en ayunas", 6),
     BEFORE_BREAKFAST("antes del desayuno", 7),
