@@ -1,6 +1,8 @@
 package com.mediai.senior.application;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 
 import com.mediai.senior.application.ports.input.ConfirmPrescriptionUseCase;
@@ -16,6 +18,7 @@ import com.mediai.senior.application.services.FindPrescriptionService;
 import com.mediai.senior.application.services.GetCurrentDoseService;
 import com.mediai.senior.application.services.ReadPrescriptionService;
 import com.mediai.senior.application.services.RegisterDoseService;
+import com.mediai.senior.application.services.RequestPhotoUploadService;
 import com.mediai.senior.application.services.VoiceService;
 import com.mediai.senior.domain.enums.Confidence;
 import com.mediai.senior.domain.enums.MedicineForm;
@@ -28,6 +31,7 @@ import com.mediai.senior.domain.valueobjects.ReadingResult;
 import com.mediai.senior.domain.valueobjects.ReadingResult.Field;
 import com.mediai.senior.domain.valueobjects.ReadingResult.Frequency;
 import com.mediai.senior.domain.valueobjects.ReadingResult.MedicineReading;
+import com.mediai.senior.infrastructure.config.UseCases;
 
 /** Arma los servicios con adaptadores en memoria, como lo hará Dependencies con los de AWS. */
 public final class TestApp {
@@ -58,6 +62,19 @@ public final class TestApp {
             prescriptions, doses, calculator, phraseBuilder, voice, clock);
     public final RegisterDoseUseCase registerDose = new RegisterDoseService(
             prescriptions, doses, calculator, clock);
+
+    /** Los mismos datos con la hora de otra zona, como lo hace Dependencies en cada petición. */
+    public UseCases useCasesIn(ZoneId zone) {
+        Clock local = clock.withZone(zone);
+        return new UseCases(
+                new RequestPhotoUploadService(storage),
+                new ReadPrescriptionService(prescriptions, storage, reader, calculator, matcher, phraseBuilder,
+                        voice, local),
+                new ConfirmPrescriptionService(prescriptions, matcher, phraseBuilder, voice, local),
+                new FindPrescriptionService(prescriptions, phraseBuilder, voice, local),
+                new GetCurrentDoseService(prescriptions, doses, calculator, phraseBuilder, voice, local),
+                new RegisterDoseService(prescriptions, doses, calculator, local));
+    }
 
     public PrescriptionReading read(String prescriptionId, MedicineReading... medicines) {
         storage.uploadPhoto(USER, prescriptionId);
