@@ -1,0 +1,230 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Acceso de GitHub Actions para desplegar el backend de MediAI Senior. Se despliega a mano, una sola vez
+
+Parameters:
+
+  IdentidadGitHub:
+    Type: String
+    Default: repo:brittanypallasco2003@117743650/MediAI_Senior_Backend@1493441550:ref:refs/heads/dev
+    Description: Repositorio y rama que pueden desplegar. Los números son los ID que GitHub incluye en la identidad
+    AllowedPattern: ^repo:[^*?]+:ref:refs/heads/[^*?]+$
+
+  Pila:
+    Type: String
+    Default: mediai-senior-backend
+    Description: Pila que despliega el workflow
+
+  ApiId:
+    Type: String
+    Description: ID de la API de la pila (el comienzo de la salida UrlApi)
+
+  UserPoolId:
+    Type: String
+    Description: Salida UserPoolId de la pila
+
+Resources:
+
+  ProveedorGitHub:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  RolDespliegue:
+    Type: AWS::IAM::Role
+    Properties:
+      # No empieza por el nombre de la pila: así el workflow no puede modificar su propio rol.
+      RoleName: github-deploy-mediai-senior
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Federated: !Ref ProveedorGitHub }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Ref IdentidadGitHub
+      Policies:
+        # Solo actualiza. No puede crear ni borrar la tabla, el User Pool, la API ni el bucket de fotos:
+        # si un cambio obliga a reemplazarlos, el despliegue falla y vuelve atrás en vez de perder los datos.
+        - PolicyName: desplegar-backend
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: Pila
+                Effect: Allow
+                Action:
+                  - cloudformation:CreateChangeSet
+                  - cloudformation:ExecuteChangeSet
+                  - cloudformation:DeleteChangeSet
+                  - cloudformation:Describe*
+                  - cloudformation:Get*
+                  - cloudformation:List*
+                Resource: !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${Pila}/*
+              - Sid: TransformacionSam
+                Effect: Allow
+                Action: cloudformation:CreateChangeSet
+                Resource: !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:aws:transform/Serverless-2016-10-31
+              - Sid: ResumenTemplate
+                Effect: Allow
+                Action: cloudformation:GetTemplateSummary
+                Resource: '*'
+              - Sid: PilaDeSam
+                Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/aws-sam-cli-managed-default/*
+              - Sid: PaquetesDeSam
+                Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:ListBucket, s3:GetBucketLocation]
+                Resource:
+                  - !Sub arn:${AWS::Partition}:s3:::aws-sam-cli-managed-default-samclisourcebucket-*
+                Condition:
+                  StringEquals: { aws:ResourceAccount: !Ref AWS::AccountId }
+              # Configuración del bucket, no las fotos.
+              - Sid: BucketFotos
+                Effect: Allow
+                Action:
+                  - s3:GetBucket*
+                  - s3:Get*Configuration
+                  - s3:ListTagsForResource
+                  - s3:PutBucketCORS
+                  - s3:PutBucketPublicAccessBlock
+                  - s3:PutBucketTagging
+                  - s3:PutEncryptionConfiguration
+                  - s3:PutLifecycleConfiguration
+                  - s3:TagResource
+                  - s3:UntagResource
+                Resource: !Sub arn:${AWS::Partition}:s3:::${Pila}-photos-*
+                Condition:
+                  StringEquals: { aws:ResourceAccount: !Ref AWS::AccountId }
+              # Configuración de la tabla, no las recetas.
+              - Sid: Tabla
+                Effect: Allow
+                Action:
+                  - dynamodb:Describe*
+                  - dynamodb:GetResourcePolicy
+                  - dynamodb:ListTagsOfResource
+                  - dynamodb:TagResource
+                  - dynamodb:UntagResource
+                  - dynamodb:UpdateContinuousBackups
+                  - dynamodb:UpdateTable
+                  - dynamodb:UpdateTimeToLive
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${Pila}-*
+              - Sid: Usuarios
+                Effect: Allow
+                Action:
+                  - cognito-idp:CreateGroup
+                  - cognito-idp:CreateUserPoolClient
+                  - cognito-idp:DeleteGroup
+                  - cognito-idp:DeleteUserPoolClient
+                  - cognito-idp:DescribeUserPool
+                  - cognito-idp:DescribeUserPoolClient
+                  - cognito-idp:GetGroup
+                  - cognito-idp:GetUserPoolMfaConfig
+                  - cognito-idp:ListTagsForResource
+                  - cognito-idp:SetUserPoolMfaConfig
+                  - cognito-idp:TagResource
+                  - cognito-idp:UntagResource
+                  - cognito-idp:UpdateGroup
+                  - cognito-idp:UpdateUserPool
+                  - cognito-idp:UpdateUserPoolClient
+                Resource: !Sub arn:${AWS::Partition}:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/${UserPoolId}
+              - Sid: Api
+                Effect: Allow
+                Action: [apigateway:GET, apigateway:PATCH, apigateway:POST, apigateway:PUT]
+                Resource:
+                  - !Sub arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis/${ApiId}
+                  - !Sub arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis/${ApiId}/*
+              - Sid: PartesDeLaApi
+                Effect: Allow
+                Action: apigateway:DELETE
+                Resource: !Sub arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis/${ApiId}/*
+              - Sid: EtiquetasApi
+                Effect: Allow
+                Action: [apigateway:GET, apigateway:POST, apigateway:PUT, apigateway:DELETE]
+                Resource: !Sub arn:${AWS::Partition}:apigateway:${AWS::Region}::/tags/*
+              - Sid: Funciones
+                Effect: Allow
+                Action:
+                  - lambda:AddPermission
+                  - lambda:CreateAlias
+                  - lambda:CreateFunction
+                  - lambda:DeleteAlias
+                  - lambda:DeleteFunction
+                  - lambda:Get*
+                  - lambda:List*
+                  - lambda:PublishVersion
+                  - lambda:RemovePermission
+                  - lambda:TagResource
+                  - lambda:UntagResource
+                  - lambda:UpdateAlias
+                  - lambda:UpdateFunctionCode
+                  - lambda:UpdateFunctionConfiguration
+                Resource: !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${Pila}-*
+              - Sid: Guardrail
+                Effect: Allow
+                Action:
+                  - bedrock:CreateGuardrailVersion
+                  - bedrock:DeleteGuardrail
+                  - bedrock:GetGuardrail
+                  - bedrock:ListGuardrails
+                  - bedrock:ListTagsForResource
+                  - bedrock:TagResource
+                  - bedrock:UntagResource
+                  - bedrock:UpdateGuardrail
+                Resource: !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:guardrail/*
+              - Sid: Registros
+                Effect: Allow
+                Action:
+                  - logs:DeleteRetentionPolicy
+                  - logs:DescribeIndexPolicies
+                  - logs:GetDataProtectionPolicy
+                  - logs:ListTagsForResource
+                  - logs:PutRetentionPolicy
+                  - logs:TagResource
+                  - logs:UntagResource
+                Resource:
+                  - !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${Pila}
+                  - !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${Pila}:*
+              - Sid: BuscarRegistros
+                Effect: Allow
+                Action: logs:DescribeLogGroups
+                Resource: '*'
+              - Sid: RolesDeLasFunciones
+                Effect: Allow
+                Action:
+                  - iam:CreateRole
+                  - iam:DeleteRole
+                  - iam:DeleteRolePolicy
+                  - iam:GetRole
+                  - iam:GetRolePolicy
+                  - iam:ListAttachedRolePolicies
+                  - iam:ListRolePolicies
+                  - iam:ListRoleTags
+                  - iam:PutRolePolicy
+                  - iam:TagRole
+                  - iam:UntagRole
+                  - iam:UpdateAssumeRolePolicy
+                  - iam:UpdateRole
+                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${Pila}-*
+              # La única política administrada que SAM añade a las funciones.
+              - Sid: PoliticaBasicaDeLambda
+                Effect: Allow
+                Action: [iam:AttachRolePolicy, iam:DetachRolePolicy]
+                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${Pila}-*
+                Condition:
+                  ArnEquals:
+                    iam:PolicyARN: !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+              - Sid: DarRolALambda
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${Pila}-*
+                Condition:
+                  StringEquals: { iam:PassedToService: lambda.amazonaws.com }
+
+Outputs:
+  RolArn:
+    Description: Valor del secreto AWS_DEPLOY_ROLE_ARN en GitHub
+    Value: !GetAtt RolDespliegue.Arn

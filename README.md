@@ -33,6 +33,29 @@ MEDIAI_FOTOS=/ruta/fotos AWS_PROFILE=perfil ./gradlew test --tests '*LiveReading
 
 `OrigenPWA` admite un solo origen. Para desarrollar en local se despliega con `http://localhost:5173`.
 
+### Despliegue automático
+
+Cada merge en `dev` ejecuta `.github/workflows/deploy.yml`: valida el template, pasa los tests, construye y despliega en `mediai-senior-backend`. Si un paso falla, no se despliega. Un push directo a `dev` también despliega.
+
+GitHub entra a AWS con credenciales temporales (OIDC), sin claves guardadas y sin importar quién haga el merge. En *Settings → Secrets and variables → Actions* del repositorio hay dos valores:
+
+| Nombre | Tipo | Contenido |
+|---|---|---|
+| `AWS_DEPLOY_ROLE_ARN` | Secreto | Salida `RolArn` de la pila `mediai-senior-github-deploy` |
+| `ORIGEN_PWA` | Variable | Valor de `OrigenPWA` |
+
+El rol está en `infra/github-deploy-role.yml` y no lo despliega el workflow. Se crea o se cambia a mano:
+
+```bash
+sam deploy -t infra/github-deploy-role.yml --stack-name mediai-senior-github-deploy \
+  --region us-east-2 --resolve-s3 --capabilities CAPABILITY_NAMED_IAM --confirm-changeset \
+  --parameter-overrides ApiId=<comienzo de UrlApi> UserPoolId=<UserPoolId>
+```
+
+- El rol solo actualiza la pila. No puede crear ni borrar la tabla, el User Pool, la API ni el bucket de fotos: si un cambio lo necesita, el despliegue falla y hay que hacerlo a mano.
+- Si el template usa un servicio de AWS nuevo, primero hay que añadir sus permisos al rol.
+- Cambiar el `Default` de un parámetro no cambia la pila ya desplegada: hay que añadirlo a `--parameter-overrides` en el workflow.
+
 ### Para evaluar a cualquier hora
 
 Una toma se puede marcar desde una hora antes hasta una hora después. Con una medicina "cada 8 horas", eso deja muchas horas del día sin nada que marcar. Para probar "¿Qué me toca ahora?" y "Ya me la tomé" en cualquier momento, conviene una receta **ficticia** que incluya:
