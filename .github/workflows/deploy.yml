@@ -18,6 +18,7 @@ env:
   AWS_REGION: us-east-2
   STACK_NAME: mediai-senior-backend
   SAM_CLI_TELEMETRY: '0'
+  GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=8
 
 jobs:
   deploy:
