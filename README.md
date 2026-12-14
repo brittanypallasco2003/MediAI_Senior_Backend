@@ -33,9 +33,16 @@ MEDIAI_FOTOS=/ruta/fotos AWS_PROFILE=perfil ./gradlew test --tests '*LiveReading
 
 `OrigenPWA` admite un solo origen. Para desarrollar en local se despliega con `http://localhost:5173`.
 
-### Despliegue automático
+### Tests y despliegue automáticos
 
-Cada merge en `dev` ejecuta `.github/workflows/deploy.yml`: valida el template, pasa los tests, construye y despliega en `mediai-senior-backend`. Si un paso falla, no se despliega. Un push directo a `dev` también despliega.
+| Acción | Cuándo corre | Qué hace |
+|---|---|---|
+| `.github/workflows/tests.yml` | Al abrir un PR hacia `dev` y con cada push a ese PR | Pasa los tests. No entra a AWS |
+| `.github/workflows/deploy.yml` | Con cada merge en `dev` | Valida el template, construye y despliega en `mediai-senior-backend` |
+
+Una regla de GitHub protege `dev`: todo entra por PR y el merge se bloquea hasta que pase `tests`. Está en *Settings → Rules* del repositorio.
+
+Si un paso del despliegue falla, no se despliega. `sam build` también ejecuta los tests, así que el código ya fusionado se vuelve a comprobar.
 
 GitHub entra a AWS con credenciales temporales (OIDC), sin claves guardadas y sin importar quién haga el merge. En *Settings → Secrets and variables → Actions* del repositorio hay dos valores:
 

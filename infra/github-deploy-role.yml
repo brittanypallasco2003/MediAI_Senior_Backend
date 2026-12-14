@@ -73,7 +73,10 @@ Resources:
                 Resource: '*'
               - Sid: PilaDeSam
                 Effect: Allow
-                Action: cloudformation:DescribeStacks
+                Action:
+                  - cloudformation:DescribeStackResource
+                  - cloudformation:DescribeStacks
+                  - cloudformation:GetTemplate
                 Resource: !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/aws-sam-cli-managed-default/*
               - Sid: PaquetesDeSam
                 Effect: Allow
