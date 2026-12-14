@@ -26,8 +26,15 @@ import com.mediai.senior.domain.exceptions.DoseNotFoundException;
 import com.mediai.senior.domain.exceptions.InvalidPhotoException;
 import com.mediai.senior.domain.exceptions.InvalidPrescriptionStateException;
 import com.mediai.senior.domain.exceptions.PrescriptionNotFoundException;
-import com.mediai.senior.infrastructure.adapters.input.lambda.dto.Requests;
-import com.mediai.senior.infrastructure.adapters.input.lambda.dto.Responses;
+import com.mediai.senior.infrastructure.adapters.input.lambda.dto.request.ConfirmPrescriptionRequest;
+import com.mediai.senior.infrastructure.adapters.input.lambda.dto.request.ReadPrescriptionRequest;
+import com.mediai.senior.infrastructure.adapters.input.lambda.dto.request.RegisterDoseRequest;
+import com.mediai.senior.infrastructure.adapters.input.lambda.dto.response.CurrentDoseResponse;
+import com.mediai.senior.infrastructure.adapters.input.lambda.dto.response.ErrorResponse;
+import com.mediai.senior.infrastructure.adapters.input.lambda.dto.response.PhotoUploadResponse;
+import com.mediai.senior.infrastructure.adapters.input.lambda.dto.response.PrescriptionConfirmationResponse;
+import com.mediai.senior.infrastructure.adapters.input.lambda.dto.response.PrescriptionReadingResponse;
+import com.mediai.senior.infrastructure.adapters.input.lambda.dto.response.TreatmentResponse;
 import com.mediai.senior.infrastructure.config.Dependencies;
 import com.mediai.senior.infrastructure.config.UseCases;
 
@@ -62,62 +69,63 @@ public class Handler implements RequestHandler<APIGatewayV2HTTPEvent, APIGateway
         try {
             return route(event, userId(event));
         } catch (InvalidRequestException e) {
-            return error(400, "DATO_NO_VALIDO", e.getMessage());
+            return error(400, "INVALID_REQUEST", e.getMessage());
         } catch (PrescriptionNotFoundException e) {
-            return error(404, "RECETA_NO_ENCONTRADA", "No encontramos esa receta.");
+            return error(404, "PRESCRIPTION_NOT_FOUND", "No encontramos esa receta.");
         } catch (DoseNotFoundException e) {
-            return error(404, "TOMA_NO_ENCONTRADA", "Esa toma no se puede marcar ahora.");
+            return error(404, "DOSE_NOT_FOUND", "Esa toma no se puede marcar ahora.");
         } catch (InvalidPrescriptionStateException e) {
-            return error(409, "RECETA_NO_CONFIRMABLE", "Esa receta ya no se puede confirmar.");
+            return error(409, "PRESCRIPTION_NOT_CONFIRMABLE", "Esa receta ya no se puede confirmar.");
         } catch (InvalidPhotoException e) {
-            return error(422, "FOTO_NO_VALIDA", "No pudimos abrir la foto. Tome otra, por favor.");
+            return error(422, "INVALID_PHOTO", "No pudimos abrir la foto. Tome otra, por favor.");
         } catch (RuntimeException e) {
             // Solo la ruta y el error: el evento trae el token y los datos del usuario.
             LOG.log(Level.ERROR, "Falló " + event.getRouteKey(), e);
-            return error(500, "ERROR_INTERNO", "Algo falló. Intente otra vez en un momento.");
+            return error(500, "INTERNAL_ERROR", "Algo falló. Intente otra vez en un momento.");
         }
     }
 
     private APIGatewayV2HTTPResponse route(APIGatewayV2HTTPEvent event, String userId) {
         if (userId == null)
-            return error(401, "SIN_SESION", "Inicie sesión otra vez.");
+            return error(401, "UNAUTHORIZED", "Inicie sesión otra vez.");
         UseCases useCases = useCasesIn.apply(zone(event));
         return switch (event.getRouteKey()) {
-            case "GET /prescriptions/upload-url" -> json(200, Responses.Subida.of(
+            case "GET /prescriptions/upload-url" -> json(200, PhotoUploadResponse.of(
                     useCases.requestPhotoUpload().execute(userId)));
             case "POST /prescriptions/{id}/reading" -> read(useCases, event, userId);
             case "POST /prescriptions/{id}/confirmation" -> confirm(useCases, event, userId);
-            case "GET /medicines" -> json(200, Responses.Tratamiento.of(
+            case "GET /medicines" -> json(200, TreatmentResponse.of(
                     useCases.findPrescription().execute(userId, speed(event))));
-            case "GET /doses/current" -> json(200, Responses.Ahora.of(useCases.currentDose().execute(userId)));
+            case "GET /doses/current" -> json(200, CurrentDoseResponse.of(useCases.currentDose().execute(userId)));
             case "POST /doses" -> registerDose(useCases, event, userId);
-            case null, default -> error(404, "RUTA_NO_ENCONTRADA", "Ruta no encontrada.");
+            case null, default -> error(404, "ROUTE_NOT_FOUND", "Ruta no encontrada.");
         };
     }
 
     private APIGatewayV2HTTPResponse read(UseCases useCases, APIGatewayV2HTTPEvent event, String userId) {
         String prescriptionId = prescriptionId(event);
-        Integer attempt = body(event, Requests.Lectura.class).intento();
+        Integer attempt = body(event, ReadPrescriptionRequest.class).attempt();
         if (attempt != null && attempt < 1)
-            throw new InvalidRequestException("intento debe ser 1 o más");
-        return json(200, Responses.Lectura.of(
+            throw new InvalidRequestException("attempt debe ser 1 o más");
+        return json(200, PrescriptionReadingResponse.of(
                 useCases.readPrescription().execute(userId, prescriptionId, attempt == null ? 1 : attempt)));
     }
 
     private APIGatewayV2HTTPResponse confirm(UseCases useCases, APIGatewayV2HTTPEvent event, String userId) {
         String prescriptionId = prescriptionId(event);
-        Requests.Confirmacion request = body(event, Requests.Confirmacion.class);
-        String replaced = request.reemplaza() == null ? null : requireId(request.reemplaza(), "reemplaza");
-        return json(200, Responses.Confirmacion.of(useCases.confirmPrescription().execute(
-                userId, prescriptionId, replaced, answer(request.respuesta()))));
+        ConfirmPrescriptionRequest request = body(event, ConfirmPrescriptionRequest.class);
+        String replaced = request.replacedPrescriptionId() == null ? null
+                : requireId(request.replacedPrescriptionId(), "replacedPrescriptionId");
+        return json(200, PrescriptionConfirmationResponse.of(useCases.confirmPrescription().execute(
+                userId, prescriptionId, replaced, answer(request.answer()))));
     }
 
     private APIGatewayV2HTTPResponse registerDose(UseCases useCases, APIGatewayV2HTTPEvent event, String userId) {
-        Requests.Toma request = body(event, Requests.Toma.class);
-        if (request.fechaHora() == null)
-            throw new InvalidRequestException("Falta fechaHora");
-        useCases.registerDose().execute(userId, requireId(request.medicamentoId(), "medicamentoId"),
-                request.fechaHora());
+        RegisterDoseRequest request = body(event, RegisterDoseRequest.class);
+        if (request.dateTime() == null)
+            throw new InvalidRequestException("Falta dateTime");
+        useCases.registerDose().execute(userId, requireId(request.medicineId(), "medicineId"),
+                request.dateTime());
         return response(204, null);
     }
 
@@ -170,9 +178,9 @@ public class Handler implements RequestHandler<APIGatewayV2HTTPEvent, APIGateway
     private static ChangeAnswer answer(String answer) {
         return switch (answer) {
             case null -> ChangeAnswer.NOT_ASKED;
-            case "SI" -> ChangeAnswer.YES;
+            case "YES" -> ChangeAnswer.YES;
             case "NO" -> ChangeAnswer.NO;
-            default -> throw new InvalidRequestException("respuesta debe ser SI o NO");
+            default -> throw new InvalidRequestException("answer debe ser YES o NO");
         };
     }
 
@@ -203,7 +211,7 @@ public class Handler implements RequestHandler<APIGatewayV2HTTPEvent, APIGateway
     }
 
     private static APIGatewayV2HTTPResponse error(int status, String code, String message) {
-        return json(status, new Responses.Error(code, message));
+        return json(status, new ErrorResponse(code, message));
     }
 
     private static APIGatewayV2HTTPResponse json(int status, Object body) {

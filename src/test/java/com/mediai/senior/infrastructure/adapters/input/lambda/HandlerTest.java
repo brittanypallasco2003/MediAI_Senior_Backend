@@ -36,33 +36,33 @@ class HandlerTest {
     void theWholeFlowFromThePhotoToTheDose() throws IOException {
         APIGatewayV2HTTPResponse upload = call("GET /prescriptions/upload-url", null);
         assertEquals(200, upload.getStatusCode());
-        String id = json(upload).get("recetaId").asText();
-        assertTrue(json(upload).get("urlSubida").asText().endsWith("/" + USER + "/" + id));
+        String id = json(upload).get("prescriptionId").asText();
+        assertTrue(json(upload).get("uploadUrl").asText().endsWith("/" + USER + "/" + id));
 
         app.storage.uploadPhoto(USER, id);
         app.reader.willRead(new ReadingResult(List.of(every(8, "Losartán")), null));
-        JsonNode reading = json(read(id, "{\"intento\":1}"));
-        assertEquals("LEGIBLE", reading.get("resultado").asText());
-        assertEquals("Encontré una medicina: Losartán.", reading.at("/mensaje/frases/0").asText());
-        assertTrue(reading.at("/mensaje/audio").asText().startsWith("https://"));
+        JsonNode reading = json(read(id, "{\"attempt\":1}"));
+        assertEquals("LEGIBLE", reading.get("outcome").asText());
+        assertEquals("Encontré una medicina: Losartán.", reading.at("/message/phrases/0").asText());
+        assertTrue(reading.at("/message/audioUrl").asText().startsWith("https://"));
 
         app.clock.set(at(14, 13, 30));
         JsonNode confirmation = json(confirm(id, null));
-        assertEquals("CONFIRMED", confirmation.get("resultado").asText());
+        assertEquals("CONFIRMED", confirmation.get("outcome").asText());
 
-        JsonNode step = json(call("GET /medicines", null)).at("/pasos/0");
-        assertEquals(1, step.get("paso").asInt());
-        assertEquals(1, step.get("total").asInt());
-        assertEquals(id, step.get("recetaId").asText());
-        assertEquals("PILL", step.get("forma").asText());
-        assertEquals("[\"06:00:00\",\"14:00:00\",\"22:00:00\"]", step.get("horas").toString());
+        JsonNode step = json(call("GET /medicines", null)).at("/steps/0");
+        assertEquals(1, step.get("stepNumber").asInt());
+        assertEquals(1, step.get("totalSteps").asInt());
+        assertEquals(id, step.get("prescriptionId").asText());
+        assertEquals("PILL", step.get("form").asText());
+        assertEquals("[\"06:00:00\",\"14:00:00\",\"22:00:00\"]", step.get("hours").toString());
 
-        JsonNode dose = json(call("GET /doses/current", null)).at("/tomas/0");
-        assertEquals("Losartán", dose.get("nombre").asText());
-        assertEquals("2026-12-14T14:00:00", dose.get("fechaHora").asText());
-        assertTrue(dose.get("momentoComida").isNull());
+        JsonNode dose = json(call("GET /doses/current", null)).at("/doses/0");
+        assertEquals("Losartán", dose.get("name").asText());
+        assertEquals("2026-12-14T14:00:00", dose.get("dateTime").asText());
+        assertTrue(dose.get("mealMoment").isNull());
 
-        String mark = "{\"medicamentoId\":" + dose.get("medicamentoId") + ",\"fechaHora\":" + dose.get("fechaHora")
+        String mark = "{\"medicineId\":" + dose.get("medicineId") + ",\"dateTime\":" + dose.get("dateTime")
                 + "}";
         APIGatewayV2HTTPResponse marked = call("POST /doses", mark);
         assertEquals(204, marked.getStatusCode());
@@ -71,8 +71,8 @@ class HandlerTest {
         assertEquals(1, app.doses.all().size());
 
         JsonNode after = json(call("GET /doses/current", null));
-        assertTrue(after.get("tomas").isEmpty());
-        assertTrue(after.at("/mensaje/frases/1").asText().contains("10 de la noche"), after.toString());
+        assertTrue(after.get("doses").isEmpty());
+        assertTrue(after.at("/message/phrases/1").asText().contains("10 de la noche"), after.toString());
     }
 
     @Test
@@ -80,10 +80,11 @@ class HandlerTest {
         app.readAndConfirm(RX, every(8, "Losartán"));
         app.read(OTHER_RX, every(8, "Losartán", "2 tab"));
 
-        assertEquals("ASK_CHANGE", json(confirm(OTHER_RX, null)).get("resultado").asText());
-        assertEquals("KEPT_CURRENT", json(confirm(OTHER_RX, "{\"respuesta\":\"NO\"}")).get("resultado").asText());
-        assertEquals("CONFIRMED", json(confirm(OTHER_RX, "{\"respuesta\":\"SI\"}")).get("resultado").asText());
-        assertEquals(400, confirm(OTHER_RX, "{\"respuesta\":\"tal vez\"}").getStatusCode());
+        assertEquals("ASK_CHANGE", json(confirm(OTHER_RX, null)).get("outcome").asText());
+        assertEquals("KEPT_CURRENT", json(confirm(OTHER_RX, "{\"answer\":\"NO\"}")).get("outcome").asText());
+        assertEquals("CONFIRMED", json(confirm(OTHER_RX, "{\"answer\":\"YES\"}")).get("outcome").asText());
+        assertEquals(400, confirm(OTHER_RX, "{\"answer\":\"SI\"}").getStatusCode());
+        assertEquals(400, confirm(OTHER_RX, "{\"answer\":\"tal vez\"}").getStatusCode());
     }
 
     @Test
@@ -91,16 +92,16 @@ class HandlerTest {
         app.storage.uploadPhoto(USER, RX);
         app.reader.willRead(ReadingResult.illegible(IllegibleReason.BLURRY));
 
-        assertEquals("RETAKE_PHOTO", json(read(RX, null)).get("resultado").asText());
-        assertEquals("ASK_FOR_HELP", json(read(RX, "{\"intento\":2}")).get("resultado").asText());
+        assertEquals("RETAKE_PHOTO", json(read(RX, null)).get("outcome").asText());
+        assertEquals("ASK_FOR_HELP", json(read(RX, "{\"attempt\":2}")).get("outcome").asText());
     }
 
     @Test
     void theSlowSpeedHasItsOwnAudio() throws IOException {
         app.readAndConfirm(RX, every(8, "Losartán"));
 
-        String normal = json(medicines("normal")).at("/pasos/0/mensaje/audio").asText();
-        String slow = json(medicines("slow")).at("/pasos/0/mensaje/audio").asText();
+        String normal = json(medicines("normal")).at("/steps/0/message/audioUrl").asText();
+        String slow = json(medicines("slow")).at("/steps/0/message/audioUrl").asText();
 
         assertFalse(normal.equals(slow));
         assertEquals(400, medicines("fast").getStatusCode());
@@ -119,22 +120,22 @@ class HandlerTest {
     @Test
     void rejectsIncompleteRequests() {
         assertEquals(400, read("../otro", null).getStatusCode());
-        assertEquals(400, read(RX, "{\"intento\":0}").getStatusCode());
+        assertEquals(400, read(RX, "{\"attempt\":0}").getStatusCode());
         assertEquals(400, read(RX, "{").getStatusCode());
         assertEquals(400, read(RX, "null").getStatusCode());
         assertEquals(400, confirm("../otro", null).getStatusCode());
-        assertEquals(400, confirm(RX, "{\"reemplaza\":\"../otro\"}").getStatusCode());
-        assertEquals(400, call("POST /doses", "{\"medicamentoId\":\"" + RX + "\"}").getStatusCode());
-        assertEquals(400, call("POST /doses", "{\"medicamentoId\":\"" + RX + "\",\"fechaHora\":\"ayer\"}")
+        assertEquals(400, confirm(RX, "{\"replacedPrescriptionId\":\"../otro\"}").getStatusCode());
+        assertEquals(400, call("POST /doses", "{\"medicineId\":\"" + RX + "\"}").getStatusCode());
+        assertEquals(400, call("POST /doses", "{\"medicineId\":\"" + RX + "\",\"dateTime\":\"ayer\"}")
                 .getStatusCode());
     }
 
     @Test
     void mapsWhatWentWrong() throws IOException {
-        assertEquals("RECETA_NO_ENCONTRADA", json(read(RX, null)).get("error").asText());
-        assertEquals("TOMA_NO_ENCONTRADA", json(call("POST /doses", "{\"medicamentoId\":\"" + RX
-                + "\",\"fechaHora\":\"2026-12-14T14:00:00\"}")).get("error").asText());
-        assertEquals("RUTA_NO_ENCONTRADA", json(call("GET /hola", null)).get("error").asText());
+        assertEquals("PRESCRIPTION_NOT_FOUND", json(read(RX, null)).get("error").asText());
+        assertEquals("DOSE_NOT_FOUND", json(call("POST /doses", "{\"medicineId\":\"" + RX
+                + "\",\"dateTime\":\"2026-12-14T14:00:00\"}")).get("error").asText());
+        assertEquals("ROUTE_NOT_FOUND", json(call("GET /hola", null)).get("error").asText());
 
         assertEquals(422, failingWith(new InvalidPhotoException("pesa demasiado")).getStatusCode());
 
@@ -149,17 +150,17 @@ class HandlerTest {
         app.clock.set(at(15, 8, 0)); // En Madrid son las 14:00.
 
         JsonNode bogota = json(callFrom("America/Bogota", "GET /doses/current", null));
-        assertTrue(bogota.get("tomas").isEmpty());
+        assertTrue(bogota.get("doses").isEmpty());
         assertEquals(bogota, json(call("GET /doses/current", null)), "Sin encabezado es la hora de Colombia");
 
-        JsonNode dose = json(callFrom("Europe/Madrid", "GET /doses/current", null)).at("/tomas/0");
-        assertEquals("2026-12-15T14:00:00", dose.get("fechaHora").asText());
+        JsonNode dose = json(callFrom("Europe/Madrid", "GET /doses/current", null)).at("/doses/0");
+        assertEquals("2026-12-15T14:00:00", dose.get("dateTime").asText());
 
-        String mark = "{\"medicamentoId\":" + dose.get("medicamentoId") + ",\"fechaHora\":" + dose.get("fechaHora")
+        String mark = "{\"medicineId\":" + dose.get("medicineId") + ",\"dateTime\":" + dose.get("dateTime")
                 + "}";
         assertEquals(404, callFrom("America/Bogota", "POST /doses", mark).getStatusCode());
         assertEquals(204, callFrom("Europe/Madrid", "POST /doses", mark).getStatusCode());
-        assertTrue(json(callFrom("Europe/Madrid", "GET /doses/current", null)).get("tomas").isEmpty());
+        assertTrue(json(callFrom("Europe/Madrid", "GET /doses/current", null)).get("doses").isEmpty());
     }
 
     @Test
@@ -168,7 +169,7 @@ class HandlerTest {
         app.clock.set(at(15, 16, 0)); // En Tokio ya son las 6:00 del día 16.
 
         assertEquals("2026-12-16T06:00:00", json(callFrom("Asia/Tokyo", "GET /doses/current", null))
-                .at("/tomas/0/fechaHora").asText());
+                .at("/doses/0/dateTime").asText());
     }
 
     @Test
@@ -178,13 +179,13 @@ class HandlerTest {
 
         for (String name : List.of("X-Time-Zone", "x-time-zone"))
             assertEquals(1, json(handler.handleRequest(event("GET /doses/current", null, USER)
-                    .withHeaders(Map.of(name, "Europe/Madrid")).build(), null)).get("tomas").size());
+                    .withHeaders(Map.of(name, "Europe/Madrid")).build(), null)).get("doses").size());
         assertEquals(200, callFrom(" ", "GET /doses/current", null).getStatusCode());
 
         for (String unknown : List.of("Europe/Macondo", "hora de aquí")) {
             APIGatewayV2HTTPResponse response = callFrom(unknown, "GET /doses/current", null);
             assertEquals(400, response.getStatusCode());
-            assertEquals("DATO_NO_VALIDO", json(response).get("error").asText());
+            assertEquals("INVALID_REQUEST", json(response).get("error").asText());
         }
     }
 
