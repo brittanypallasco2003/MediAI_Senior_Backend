@@ -76,7 +76,11 @@ public final class ReadPrescriptionService implements ReadPrescriptionUseCase {
     }
 
     private PrescriptionReading found(Prescription prescription) {
-        return answer(Outcome.LEGIBLE, phraseBuilder.found(prescription.medicines()));
+        List<PrescriptionReading.ReadMedicine> read = prescription.medicines().stream()
+                .map(PrescriptionReading.ReadMedicine::of)
+                .toList();
+        return new PrescriptionReading(Outcome.LEGIBLE,
+                voice.speak(phraseBuilder.found(prescription.medicines()), SpeechSpeed.NORMAL), read);
     }
 
     private PrescriptionReading illegible(ReadingResult reading, int attempt) {

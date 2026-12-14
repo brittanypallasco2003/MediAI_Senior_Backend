@@ -110,9 +110,15 @@ await fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' 
 ```json
 {
   "outcome": "LEGIBLE",
-  "message": { "phrases": ["Encontré 2 medicinas: Losartán y Metformina."], "audioUrl": "https://…" }
+  "message": { "phrases": ["Encontré 2 medicinas: Losartán y Metformina."], "audioUrl": "https://…" },
+  "medicines": [
+    { "name": "Losartán", "dose": "1 tableta", "form": "PILL" },
+    { "name": "Metformina", "dose": "1 tableta", "form": "PILL" }
+  ]
 }
 ```
+
+`medicines` es lo que se leyó, para mostrarlo antes de confirmar. Va vacía cuando el `outcome` no es `LEGIBLE`: una foto ilegible no devuelve ningún dato de la receta. `dose` puede ser `null` si la receta no la traía escrita.
 
 | `outcome` | Qué hacer |
 |---|---|
@@ -147,6 +153,7 @@ Responde `outcome` y `message`:
   "steps": [{
     "stepNumber": 1, "totalSteps": 2,
     "prescriptionId": "bc248353-…", "medicineId": "0f6c…",
+    "name": "Losartán", "dose": "1 tableta",
     "form": "PILL",
     "hours": ["06:00:00", "14:00:00", "22:00:00"],
     "mealMoments": [],
@@ -156,6 +163,7 @@ Responde `outcome` y `message`:
 ```
 
 - `steps` está vacía si no hay tratamiento vigente.
+- `name` y `dose` son los de la medicina guardada, para armar la lista sin tener que leer las frases. `dose` puede ser `null`.
 - `form`: `PILL`, `CAPSULE`, `SYRUP`, `DROPS`, `CREAM`, `INHALER`, `INJECTION` u `OTHER`.
 - `hours` y `mealMoments` son para los íconos. Si las dos están vacías, la medicina no tiene hora fija.
 - `mealMoments`: `FASTING`, `BEFORE_BREAKFAST`, `BREAKFAST`, `AFTER_BREAKFAST`, `BEFORE_LUNCH`, `LUNCH`, `AFTER_LUNCH`, `BEFORE_DINNER`, `DINNER`, `AFTER_DINNER` o `BEDTIME`.
@@ -183,6 +191,34 @@ Con los valores de `GET /doses/current`, sin modificarlos:
 ```
 
 Responde 204 sin cuerpo. Repetir la llamada no duplica la toma.
+
+### 7. `GET /doses?days=7`: el historial de tomas
+
+`days` es opcional: cuántos días hacia atrás, contando hoy, entre 1 y 30 (lo que dura una toma guardada). Sin el parámetro son 7.
+
+```json
+{
+  "from": "2026-12-09",
+  "to": "2026-12-15",
+  "doses": [
+    {
+      "medicineId": "0f6c…", "medicineName": "Losartán", "dose": "1 tableta",
+      "date": "2026-12-14", "scheduledAt": "2026-12-14T14:00:00",
+      "administeredAt": "2026-12-14T14:05:00", "status": "TAKEN"
+    },
+    {
+      "medicineId": "0f6c…", "medicineName": "Losartán", "dose": "1 tableta",
+      "date": "2026-12-14", "scheduledAt": "2026-12-14T22:00:00",
+      "administeredAt": null, "status": "WITHOUT_REGISTRATION"
+    }
+  ]
+}
+```
+
+- Vienen de la más reciente a la más antigua.
+- `status` es `TAKEN` cuando hay registro, y `WITHOUT_REGISTRATION` cuando la toma estaba programada y nadie la marcó. **Sin registro no significa que no se la haya tomado**: solo que no quedó marcada.
+- Una toma pasa a `WITHOUT_REGISTRATION` cuando cierra su margen de una hora. Antes de eso todavía se puede marcar y no aparece en el historial.
+- Solo incluye el tratamiento vigente. Las tomas de recetas ya terminadas o cambiadas no aparecen.
 
 ### Errores
 

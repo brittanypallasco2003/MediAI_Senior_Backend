@@ -9,12 +9,13 @@ import com.mediai.senior.domain.enums.MedicineForm;
 import com.mediai.senior.domain.valueobjects.ProcessStep;
 
 public record TreatmentStepResponse(int stepNumber, int totalSteps, String prescriptionId, String medicineId,
-        MedicineForm form, List<LocalTime> hours, List<MealMoment> mealMoments, MessageResponse message) {
+        String name, String dose, MedicineForm form, List<LocalTime> hours, List<MealMoment> mealMoments,
+        MessageResponse message) {
 
     static TreatmentStepResponse of(SpokenStep spoken) {
         ProcessStep step = spoken.step();
         return new TreatmentStepResponse(step.stepNumber(), step.totalSteps(), step.prescriptionId(),
-                step.medicineId(), step.form(), step.hours(), step.mealMoments(),
+                step.medicineId(), step.name(), step.dose(), step.form(), step.hours(), step.mealMoments(),
                 new MessageResponse(step.phrases(), spoken.audioUrl()));
     }
 }

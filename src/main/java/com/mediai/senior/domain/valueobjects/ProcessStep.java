@@ -8,6 +8,8 @@ import com.mediai.senior.domain.enums.MedicineForm;
 
 /// Paso de una sola medicina, por ejemplo "Paso 2 de 3".
 ///
+/// @param name           nombre de la medicina tal como quedó guardada
+/// @param dose           cantidad por toma, por ejemplo "1 tableta"; null si la receta no la traía
 /// @param prescriptionId receta que se cambia con "Cambiar esta receta"
 /// @param hours          vacía si va con comidas o sin hora fija
 /// @param mealMoments    vacía si va por horas o sin hora fija
@@ -16,6 +18,8 @@ public record ProcessStep(
         int totalSteps,
         String prescriptionId,
         String medicineId,
+        String name,
+        String dose,
         List<String> phrases,
         MedicineForm form,
         List<LocalTime> hours,

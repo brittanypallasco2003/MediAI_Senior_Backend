@@ -7,6 +7,7 @@ import java.util.List;
 
 import com.mediai.senior.application.ports.input.ConfirmPrescriptionUseCase;
 import com.mediai.senior.application.ports.input.ConfirmPrescriptionUseCase.ChangeAnswer;
+import com.mediai.senior.application.ports.input.FindDosesUseCase;
 import com.mediai.senior.application.ports.input.FindPrescriptionUseCase;
 import com.mediai.senior.application.ports.input.GetCurrentDoseUseCase;
 import com.mediai.senior.application.ports.input.ReadPrescriptionUseCase;
@@ -14,6 +15,7 @@ import com.mediai.senior.application.ports.input.RegisterDoseUseCase;
 import com.mediai.senior.application.results.PrescriptionConfirmation;
 import com.mediai.senior.application.results.PrescriptionReading;
 import com.mediai.senior.application.services.ConfirmPrescriptionService;
+import com.mediai.senior.application.services.FindDosesService;
 import com.mediai.senior.application.services.FindPrescriptionService;
 import com.mediai.senior.application.services.GetCurrentDoseService;
 import com.mediai.senior.application.services.ReadPrescriptionService;
@@ -62,6 +64,8 @@ public final class TestApp {
             prescriptions, doses, calculator, phraseBuilder, voice, clock);
     public final RegisterDoseUseCase registerDose = new RegisterDoseService(
             prescriptions, doses, calculator, clock);
+    public final FindDosesUseCase doseHistory = new FindDosesService(
+            prescriptions, doses, calculator, clock);
 
     /** Los mismos datos con la hora de otra zona, como lo hace Dependencies en cada petición. */
     public UseCases useCasesIn(ZoneId zone) {
@@ -73,7 +77,8 @@ public final class TestApp {
                 new ConfirmPrescriptionService(prescriptions, matcher, phraseBuilder, voice, local),
                 new FindPrescriptionService(prescriptions, phraseBuilder, voice, local),
                 new GetCurrentDoseService(prescriptions, doses, calculator, phraseBuilder, voice, local),
-                new RegisterDoseService(prescriptions, doses, calculator, local));
+                new RegisterDoseService(prescriptions, doses, calculator, local),
+                new FindDosesService(prescriptions, doses, calculator, local));
     }
 
     public PrescriptionReading read(String prescriptionId, MedicineReading... medicines) {
