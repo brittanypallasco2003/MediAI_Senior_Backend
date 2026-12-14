@@ -3,8 +3,10 @@ package com.mediai.senior.infrastructure.config;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.ZoneId;
+import java.util.function.Function;
 
 import com.mediai.senior.application.ports.input.AssignDefaultRoleUseCase;
+import com.mediai.senior.application.ports.output.PrescriptionReaderPort;
 import com.mediai.senior.application.ports.output.StoragePort;
 import com.mediai.senior.application.services.AssignDefaultRoleService;
 import com.mediai.senior.application.services.ConfirmPrescriptionService;
@@ -47,8 +49,8 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
  */
 public final class Dependencies {
 
-    /** Lambda corre en UTC; sin esto, las horas de las tomas fallarían por 5 horas. */
-    private static final ZoneId BOGOTA = ZoneId.of("America/Bogota");
+    /** La que se usa si el celular no envía la suya. Lambda corre en UTC, que no es la hora de nadie. */
+    public static final ZoneId BOGOTA = ZoneId.of("America/Bogota");
 
     /**
      * API Gateway corta a los 30 s. Deja tiempo para traer la foto y generar la voz, y por eso tampoco
@@ -63,12 +65,15 @@ public final class Dependencies {
             .socketTimeout(Duration.ofSeconds(5))
             .build();
 
-    public UseCases useCases() {
-        Clock clock = Clock.system(BOGOTA);
+    /**
+     * Los servicios con la hora de una zona: las 2 de la tarde de una receta son las de donde está la persona.
+     * Lo costoso se crea aquí una sola vez; por petición solo se arman objetos pequeños.
+     */
+    public Function<ZoneId, UseCases> useCases() {
         DynamoDbClient dynamo = configure(DynamoDbClient.builder()).build();
-        PrescriptionRepository prescriptions = new DynamoPrescriptionRepository(dynamo, env("TABLA"), clock);
-        DoseRepository doses = new DynamoDoseRepository(dynamo, env("TABLA"), BOGOTA);
+        String table = env("TABLA");
         StoragePort storage = storage();
+        PrescriptionReaderPort reader = reader();
 
         DoseScheduleCalculator calculator = new DoseScheduleCalculator();
         MedicineMatcher matcher = new MedicineMatcher();
@@ -76,14 +81,19 @@ public final class Dependencies {
         VoiceService voice = new VoiceService(new PollySpeech(configure(PollyClient.builder()).build(),
                 env("VOZ"), env("MOTOR_VOZ")), storage);
 
-        return new UseCases(
-                new RequestPhotoUploadService(storage),
-                new ReadPrescriptionService(prescriptions, storage, reader(), calculator, matcher, phraseBuilder,
-                        voice, clock),
-                new ConfirmPrescriptionService(prescriptions, matcher, phraseBuilder, voice, clock),
-                new FindPrescriptionService(prescriptions, phraseBuilder, voice, clock),
-                new GetCurrentDoseService(prescriptions, doses, calculator, phraseBuilder, voice, clock),
-                new RegisterDoseService(prescriptions, doses, calculator, clock));
+        return zone -> {
+            Clock clock = Clock.system(zone);
+            PrescriptionRepository prescriptions = new DynamoPrescriptionRepository(dynamo, table, clock);
+            DoseRepository doses = new DynamoDoseRepository(dynamo, table, zone);
+            return new UseCases(
+                    new RequestPhotoUploadService(storage),
+                    new ReadPrescriptionService(prescriptions, storage, reader, calculator, matcher, phraseBuilder,
+                            voice, clock),
+                    new ConfirmPrescriptionService(prescriptions, matcher, phraseBuilder, voice, clock),
+                    new FindPrescriptionService(prescriptions, phraseBuilder, voice, clock),
+                    new GetCurrentDoseService(prescriptions, doses, calculator, phraseBuilder, voice, clock),
+                    new RegisterDoseService(prescriptions, doses, calculator, clock));
+        };
     }
 
     public CognitoIdentityProviderClient cognito() {
