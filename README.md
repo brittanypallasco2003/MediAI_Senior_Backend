@@ -15,12 +15,12 @@ Java 25, Gradle y AWS SAM. Amazon Nova Pro, en Bedrock, solo transcribe la foto.
 ## Probar y desplegar
 
 ```bash
-./gradlew test                              # no necesita cuenta de AWS ni Docker
-sam validate --lint --region us-east-2
+./gradlew test                              
+sam validate --lint
 sam build
-sam deploy --stack-name mediai-senior-backend --region us-east-2 \
+sam deploy --stack-name mediai-senior-backend \
   --resolve-s3 --capabilities CAPABILITY_IAM --confirm-changeset \
-  --parameter-overrides 'OrigenPWA=https://mediai-senior-frontend.amplify.app,http://localhost:5173'
+  --parameter-overrides 'OrigenPWA='
 ```
 
 Antes del primer despliegue, comprobar en la consola de Bedrock que el modelo `us.amazon.nova-pro-v1:0` responde en la cuenta.
@@ -85,7 +85,7 @@ Todas las rutas exigen `Authorization: Bearer <access token>`. Sin un token vál
 
 ### 1. `GET /prescriptions/upload-url`: pedir dónde subir la foto
 
-No guarda nada: cada llamada entrega un `prescriptionId` y un enlace nuevos. Responde 200:
+ Cada llamada entrega un `prescriptionId` y un enlace nuevos. Responde 200:
 
 ```json
 { "prescriptionId": "bc248353-…", "uploadUrl": "https://…" }
