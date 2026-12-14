@@ -43,9 +43,7 @@ jobs:
       - name: Validar el template
         run: sam validate --lint --region "$AWS_REGION"
 
-      - name: Ejecutar los tests
-        run: ./gradlew test
-
+      # sam build ejecuta `gradle build`, que incluye los tests: si uno falla, no se despliega.
       - name: Construir
         run: sam build
 
