@@ -44,7 +44,8 @@ public final class DoseScheduleCalculator {
         return dosesBetween(prescriptions, now, now.plus(LOOK_AHEAD));
     }
 
-    private List<ScheduledDose> dosesBetween(List<Prescription> prescriptions, LocalDateTime from, LocalDateTime to) {
+    /// Tomas programadas entre dos momentos, con ambos límites incluidos. Lo usa el historial.
+    public List<ScheduledDose> dosesBetween(List<Prescription> prescriptions, LocalDateTime from, LocalDateTime to) {
         List<Medicine> medicines = prescriptions.stream()
                 .flatMap(prescription -> prescription.activeMedicines().stream())
                 .toList();

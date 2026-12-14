@@ -22,6 +22,7 @@ import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.mediai.senior.application.ports.input.ConfirmPrescriptionUseCase.ChangeAnswer;
+import com.mediai.senior.application.ports.input.FindDosesUseCase;
 import com.mediai.senior.domain.enums.SpeechSpeed;
 import com.mediai.senior.domain.exceptions.DoseNotFoundException;
 import com.mediai.senior.domain.exceptions.InvalidPhotoException;
@@ -31,6 +32,7 @@ import com.mediai.senior.infrastructure.adapters.input.lambda.dto.request.Confir
 import com.mediai.senior.infrastructure.adapters.input.lambda.dto.request.ReadPrescriptionRequest;
 import com.mediai.senior.infrastructure.adapters.input.lambda.dto.request.RegisterDoseRequest;
 import com.mediai.senior.infrastructure.adapters.input.lambda.dto.response.CurrentDoseResponse;
+import com.mediai.senior.infrastructure.adapters.input.lambda.dto.response.DoseHistoryResponse;
 import com.mediai.senior.infrastructure.adapters.input.lambda.dto.response.ErrorResponse;
 import com.mediai.senior.infrastructure.adapters.input.lambda.dto.response.PhotoUploadResponse;
 import com.mediai.senior.infrastructure.adapters.input.lambda.dto.response.PrescriptionConfirmationResponse;
@@ -52,6 +54,9 @@ public class Handler implements RequestHandler<APIGatewayV2HTTPEvent, APIGateway
 
     /** Zona de la persona, como "Europe/Madrid": decide qué hora es para ella. */
     private static final String TIME_ZONE = "X-Time-Zone";
+
+    /** Una semana alcanza para el historial que muestra la aplicación. */
+    private static final int DEFAULT_HISTORY_DAYS = 7;
 
     private final Function<ZoneId, UseCases> useCasesIn;
 
@@ -99,6 +104,8 @@ public class Handler implements RequestHandler<APIGatewayV2HTTPEvent, APIGateway
                     useCases.findPrescription().execute(userId, speed(event))));
             case "GET /doses/current" -> json(200, CurrentDoseResponse.of(useCases.currentDose().execute(userId)));
             case "POST /doses" -> registerDose(useCases, event, userId);
+            case "GET /doses" -> json(200, DoseHistoryResponse.of(
+                    useCases.findDoses().execute(userId, days(event))));
             case null, default -> error(404, "ROUTE_NOT_FOUND", "Ruta no encontrada.");
         };
     }
@@ -174,6 +181,22 @@ public class Handler implements RequestHandler<APIGatewayV2HTTPEvent, APIGateway
             case "slow" -> SpeechSpeed.SLOW;
             default -> throw new InvalidRequestException("speed debe ser normal o slow");
         };
+    }
+
+    /** `days` es opcional: sin él se devuelve la última semana. */
+    private static int days(APIGatewayV2HTTPEvent event) {
+        Map<String, String> query = event.getQueryStringParameters();
+        String value = query == null ? null : query.get("days");
+        if (value == null || value.isBlank())
+            return DEFAULT_HISTORY_DAYS;
+        try {
+            int days = Integer.parseInt(value.strip());
+            if (days >= 1 && days <= FindDosesUseCase.MAX_DAYS)
+                return days;
+        } catch (NumberFormatException e) {
+            // Cae en el mismo error que un número fuera del rango.
+        }
+        throw new InvalidRequestException("days debe estar entre 1 y " + FindDosesUseCase.MAX_DAYS);
     }
 
     private static ChangeAnswer answer(String answer) {

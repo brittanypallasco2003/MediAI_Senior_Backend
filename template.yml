@@ -250,6 +250,9 @@ Resources:
         MarcarToma:
           Type: HttpApi
           Properties: { ApiId: !Ref Api, Method: POST, Path: /doses }
+        HistorialDeTomas:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: /doses }
 
   PostConfirmationFunction:
     Type: AWS::Serverless::Function

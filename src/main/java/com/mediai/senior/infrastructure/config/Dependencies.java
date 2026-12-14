@@ -10,6 +10,7 @@ import com.mediai.senior.application.ports.output.PrescriptionReaderPort;
 import com.mediai.senior.application.ports.output.StoragePort;
 import com.mediai.senior.application.services.AssignDefaultRoleService;
 import com.mediai.senior.application.services.ConfirmPrescriptionService;
+import com.mediai.senior.application.services.FindDosesService;
 import com.mediai.senior.application.services.FindPrescriptionService;
 import com.mediai.senior.application.services.GetCurrentDoseService;
 import com.mediai.senior.application.services.ReadPrescriptionService;
@@ -92,7 +93,8 @@ public final class Dependencies {
                     new ConfirmPrescriptionService(prescriptions, matcher, phraseBuilder, voice, clock),
                     new FindPrescriptionService(prescriptions, phraseBuilder, voice, clock),
                     new GetCurrentDoseService(prescriptions, doses, calculator, phraseBuilder, voice, clock),
-                    new RegisterDoseService(prescriptions, doses, calculator, clock));
+                    new RegisterDoseService(prescriptions, doses, calculator, clock),
+                    new FindDosesService(prescriptions, doses, calculator, clock));
         };
     }
 

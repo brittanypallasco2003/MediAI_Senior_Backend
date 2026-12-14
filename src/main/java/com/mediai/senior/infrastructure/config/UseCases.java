@@ -1,6 +1,7 @@
 package com.mediai.senior.infrastructure.config;
 
 import com.mediai.senior.application.ports.input.ConfirmPrescriptionUseCase;
+import com.mediai.senior.application.ports.input.FindDosesUseCase;
 import com.mediai.senior.application.ports.input.FindPrescriptionUseCase;
 import com.mediai.senior.application.ports.input.GetCurrentDoseUseCase;
 import com.mediai.senior.application.ports.input.ReadPrescriptionUseCase;
@@ -14,6 +15,7 @@ public record UseCases(
         ConfirmPrescriptionUseCase confirmPrescription,
         FindPrescriptionUseCase findPrescription,
         GetCurrentDoseUseCase currentDose,
-        RegisterDoseUseCase registerDose) {
+        RegisterDoseUseCase registerDose,
+        FindDosesUseCase findDoses) {
 
 }

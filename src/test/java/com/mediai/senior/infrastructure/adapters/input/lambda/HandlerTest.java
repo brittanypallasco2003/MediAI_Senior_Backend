@@ -208,6 +208,77 @@ class HandlerTest {
     }
 
     @Test
+    void theTreatmentListCarriesTheNameAndDoseOfEachMedicine() throws IOException {
+        app.readAndConfirm(RX, every(8, "Losartán", "1 tableta"));
+
+        JsonNode step = json(call("GET /medicines", null)).at("/steps/0");
+        assertEquals("Losartán", step.get("name").asText());
+        assertEquals("1 tableta", step.get("dose").asText());
+        assertEquals("PILL", step.get("form").asText(), "Lo que ya devolvía sigue igual");
+    }
+
+    @Test
+    void aLegibleReadingBringsTheMedicinesAndAnIllegibleOneBringsNone() throws IOException {
+        app.storage.uploadPhoto(USER, RX);
+        app.reader.willRead(new ReadingResult(List.of(every(8, "Losartán"), every(12, "Metformina", "2 tab")),
+                null));
+
+        JsonNode reading = json(read(RX, null));
+        assertEquals("LEGIBLE", reading.get("outcome").asText());
+        assertEquals(2, reading.get("medicines").size());
+        assertEquals("Losartán", reading.at("/medicines/0/name").asText());
+        assertEquals("1 tab", reading.at("/medicines/0/dose").asText());
+        assertEquals("PILL", reading.at("/medicines/0/form").asText());
+
+        app.storage.uploadPhoto(USER, OTHER_RX);
+        app.reader.willRead(ReadingResult.illegible(IllegibleReason.DARK));
+        JsonNode illegible = json(read(OTHER_RX, null));
+        assertEquals("RETAKE_PHOTO", illegible.get("outcome").asText());
+        assertEquals(0, illegible.get("medicines").size(), "Una foto ilegible no trae datos de la receta");
+    }
+
+    @Test
+    void theHistoryOfDosesDefaultsToSevenDaysAndAcceptsAnotherRange() throws IOException {
+        app.clock.set(at(14, 9, 0));
+        app.readAndConfirm(RX, every(8, "Losartán"));
+        app.clock.set(at(14, 14, 5));
+        app.registerDose.execute(USER, app.savedMedicine(RX).id(), at(14, 14, 0));
+        app.clock.set(at(15, 9, 0));
+
+        JsonNode week = json(history(null));
+        assertEquals("2026-12-09", week.get("from").asText());
+        assertEquals("2026-12-15", week.get("to").asText());
+        assertEquals(3, week.get("doses").size());
+        assertEquals("TAKEN", week.at("/doses/2/status").asText());
+        assertEquals("2026-12-14T14:05:00", week.at("/doses/2/administeredAt").asText());
+        assertEquals("Losartán", week.at("/doses/2/medicineName").asText());
+        assertEquals("WITHOUT_REGISTRATION", week.at("/doses/0/status").asText());
+        assertTrue(week.at("/doses/0/administeredAt").isNull());
+
+        JsonNode today = json(history("1"));
+        assertEquals("2026-12-15", today.get("from").asText());
+        assertEquals(1, today.get("doses").size());
+
+        for (String wrong : List.of("0", "31", "hola", "-1")) {
+            APIGatewayV2HTTPResponse response = history(wrong);
+            assertEquals(400, response.getStatusCode(), "days=" + wrong);
+            assertEquals("INVALID_REQUEST", json(response).get("error").asText());
+        }
+    }
+
+    @Test
+    void theHistoryComesOnlyFromTheToken() throws IOException {
+        app.clock.set(at(14, 9, 0));
+        app.readAndConfirm(RX, every(8, "Losartán"));
+        app.clock.set(at(15, 9, 0));
+
+        assertEquals(0, json(handler.handleRequest(event("GET /doses", null, "user-2").build(), null))
+                .get("doses").size());
+        assertEquals(401, handler.handleRequest(APIGatewayV2HTTPEvent.builder()
+                .withRouteKey("GET /doses").build(), null).getStatusCode());
+    }
+
+    @Test
     void healthDataIsNotCached() {
         assertEquals("no-store", call("GET /doses/current", null).getHeaders().get("Cache-Control"));
     }
@@ -215,11 +286,17 @@ class HandlerTest {
     private APIGatewayV2HTTPResponse failingWith(RuntimeException error) {
         return new Handler(zone -> new UseCases(null, null, null, null, userId -> {
             throw error;
-        }, null)).handleRequest(event("GET /doses/current", null, USER).build(), null);
+        }, null, null)).handleRequest(event("GET /doses/current", null, USER).build(), null);
     }
 
     private APIGatewayV2HTTPResponse call(String route, String body) {
         return handler.handleRequest(event(route, body, USER).build(), null);
+    }
+
+    private APIGatewayV2HTTPResponse history(String days) {
+        APIGatewayV2HTTPEvent.APIGatewayV2HTTPEventBuilder request = event("GET /doses", null, USER);
+        return handler.handleRequest(days == null ? request.build()
+                : request.withQueryStringParameters(Map.of("days", days)).build(), null);
     }
 
     private APIGatewayV2HTTPResponse callFrom(String zone, String route, String body) {
