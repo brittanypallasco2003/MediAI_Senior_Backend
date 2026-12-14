@@ -110,6 +110,11 @@ public record Medicine(
                 && endOfTreatment().map(dose::isBefore).orElse(true);
     }
 
+    /// Vacío si la receta no indica duración o si no tiene hora fija.
+    public Optional<LocalDateTime> lastDose() {
+        return endOfTreatment().flatMap(end -> firstDose != null ? lastClockDose(end) : lastDailyDose(end));
+    }
+
     /// Sin hora fija, es el día en que termina el plazo. Vacío si la receta no indica duración.
     public Optional<LocalDate> lastDay() {
         return lastDose()
@@ -167,10 +172,6 @@ public record Medicine(
         return startDate == null || durationDays == null
                 ? Optional.empty()
                 : Optional.of(firstMoment().plusDays(durationDays));
-    }
-
-    private Optional<LocalDateTime> lastDose() {
-        return endOfTreatment().flatMap(end -> firstDose != null ? lastClockDose(end) : lastDailyDose(end));
     }
 
     private Optional<LocalDateTime> lastClockDose(LocalDateTime end) {
