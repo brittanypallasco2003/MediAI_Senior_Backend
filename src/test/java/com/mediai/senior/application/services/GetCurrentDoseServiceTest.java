@@ -4,6 +4,7 @@ import static com.mediai.senior.application.TestApp.USER;
 import static com.mediai.senior.application.TestApp.at;
 import static com.mediai.senior.application.TestApp.every;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -82,6 +83,17 @@ class GetCurrentDoseServiceTest {
         app.read("rx-3", every(8, "Losartán", "2 tab"));
         app.confirm("rx-3", ChangeAnswer.YES);
         assertEquals(List.of("Ahora tome 2 pastillas de Losartán, a las 2 de la tarde."), phrasesAt(at(14, 14, 0)));
+    }
+
+    /** La receta para evaluadores del README depende de esto. */
+    @Test
+    void everyTwoHoursThereIsAlwaysSomethingToTake() {
+        app.readAndConfirm("rx-1", every(2, "Lágrimas artificiales"));
+
+        for (LocalDateTime now = at(14, 9, 0); now.isBefore(at(15, 9, 0)); now = now.plusMinutes(30)) {
+            app.clock.set(now);
+            assertFalse(app.currentDose.execute(USER).due().isEmpty(), "Sin tomas a las " + now);
+        }
     }
 
     @Test
