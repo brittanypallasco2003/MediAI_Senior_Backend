@@ -77,6 +77,13 @@ public final class PhraseBuilder {
                 Stream.of(question)));
     }
 
+    /// Una sola pregunta por receta: las demás tomas se cuentan desde esa hora.
+    public List<String> askFirstDose(List<Medicine> medicines) {
+        boolean swallowed = medicines.stream().anyMatch(medicine -> verb(medicine).equals("Tome"));
+        String names = join(medicines.stream().map(Medicine::name).distinct().toList());
+        return phrases(Stream.of("¿Cuándo " + (swallowed ? "toma" : "usa") + " la primera dosis de " + names + "?"));
+    }
+
     /// @param othersSaved la receta nueva traía otras medicinas y esas sí se guardaron
     public List<String> keptCurrent(List<MedicineChange> changes, boolean othersSaved) {
         List<String> names = changes.stream()
@@ -94,8 +101,8 @@ public final class PhraseBuilder {
         for (Prescription prescription : prescriptions)
             for (Medicine medicine : prescription.medicinesOn(today))
                 steps.add(new ProcessStep(steps.size() + 1, total, prescription.id(), medicine.id(),
-                        medicine.name(), medicine.dose(), describe(medicine), medicine.form(), medicine.hours(),
-                        medicine.followsMeals() ? medicine.mealMoments() : List.of()));
+                        medicine.name(), medicine.dose(), medicine.originalText(), describe(medicine), medicine.form(),
+                        medicine.hours(), medicine.followsMeals() ? medicine.mealMoments() : List.of()));
         return List.copyOf(steps);
     }
 

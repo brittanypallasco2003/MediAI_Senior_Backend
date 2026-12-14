@@ -4,11 +4,13 @@ import static com.mediai.senior.application.TestApp.OTHER_USER;
 import static com.mediai.senior.application.TestApp.USER;
 import static com.mediai.senior.application.TestApp.at;
 import static com.mediai.senior.application.TestApp.every;
+import static com.mediai.senior.application.TestApp.timesPerDay;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -35,6 +37,23 @@ class FindPrescriptionServiceTest {
                 steps.stream().map(step -> step.step().prescriptionId()).toList());
         assertEquals("Tome una pastilla de Losartán.", steps.getFirst().step().phrases().getFirst());
         steps.forEach(step -> assertNotNull(step.audioUrl()));
+    }
+
+    @Test
+    void eachStepBringsItsNextDoseAndAdvancesWhenItIsTaken() {
+        app.clock.set(at(14, 9, 23));
+        app.read("rx-1", every(8, "Amoxicilina"), timesPerDay(5, "Aciclovir"));
+        app.confirmStartingAt("rx-1", at(14, 9, 20));
+
+        assertEquals(at(14, 9, 20), nextDose());
+        assertNull(app.find.execute(USER, SpeechSpeed.NORMAL).getLast().nextDose(), "No tiene hora fija");
+        assertEquals("5 veces al día", app.find.execute(USER, SpeechSpeed.NORMAL).getLast().step().frequency());
+
+        app.registerDose.execute(USER, app.savedMedicine("rx-1").id(), at(14, 9, 20));
+        assertEquals(at(14, 17, 20), nextDose());
+
+        app.clock.set(at(14, 18, 21)); // Se le pasó la de las 17:20 y ya no se puede marcar.
+        assertEquals(at(15, 1, 20), nextDose());
     }
 
     @Test
@@ -69,5 +88,9 @@ class FindPrescriptionServiceTest {
 
         assertNull(step.audioUrl());
         assertEquals("Tome una pastilla de Losartán.", step.step().phrases().getFirst());
+    }
+
+    private LocalDateTime nextDose() {
+        return app.find.execute(USER, SpeechSpeed.NORMAL).getFirst().nextDose().dateTime();
     }
 }

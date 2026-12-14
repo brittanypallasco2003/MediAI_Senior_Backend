@@ -1,7 +1,9 @@
 package com.mediai.senior.application.services;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -13,11 +15,13 @@ import com.mediai.senior.application.results.PrescriptionConfirmation;
 import com.mediai.senior.application.results.PrescriptionConfirmation.Outcome;
 import com.mediai.senior.domain.enums.SpeechSpeed;
 import com.mediai.senior.domain.enums.StatusEnum;
+import com.mediai.senior.domain.exceptions.InvalidFirstDoseException;
 import com.mediai.senior.domain.exceptions.InvalidPrescriptionStateException;
 import com.mediai.senior.domain.exceptions.PrescriptionNotFoundException;
 import com.mediai.senior.domain.models.Medicine;
 import com.mediai.senior.domain.models.Prescription;
 import com.mediai.senior.domain.repository.PrescriptionRepository;
+import com.mediai.senior.domain.services.DoseScheduleCalculator;
 import com.mediai.senior.domain.services.MedicineMatcher;
 import com.mediai.senior.domain.services.PhraseBuilder;
 import com.mediai.senior.domain.valueobjects.MedicineChange;
@@ -25,15 +29,20 @@ import com.mediai.senior.domain.valueobjects.MedicineComparison;
 
 public final class ConfirmPrescriptionService implements ConfirmPrescriptionUseCase {
 
+    /** Hasta cuándo se puede programar la primera toma. */
+    private static final Duration MAX_WAIT = Duration.ofHours(24);
+
     private final PrescriptionRepository prescriptions;
+    private final DoseScheduleCalculator calculator;
     private final MedicineMatcher matcher;
     private final PhraseBuilder phraseBuilder;
     private final VoiceService voice;
     private final Clock clock;
 
-    public ConfirmPrescriptionService(PrescriptionRepository prescriptions, MedicineMatcher matcher,
-            PhraseBuilder phraseBuilder, VoiceService voice, Clock clock) {
+    public ConfirmPrescriptionService(PrescriptionRepository prescriptions, DoseScheduleCalculator calculator,
+            MedicineMatcher matcher, PhraseBuilder phraseBuilder, VoiceService voice, Clock clock) {
         this.prescriptions = prescriptions;
+        this.calculator = calculator;
         this.matcher = matcher;
         this.phraseBuilder = phraseBuilder;
         this.voice = voice;
@@ -42,7 +51,7 @@ public final class ConfirmPrescriptionService implements ConfirmPrescriptionUseC
 
     @Override
     public PrescriptionConfirmation execute(String userId, String prescriptionId, String replacedPrescriptionId,
-            ChangeAnswer answer) {
+            ChangeAnswer answer, LocalDateTime firstDoseAt) {
         LocalDateTime now = LocalDateTime.now(clock);
         Prescription reading = prescriptions.findById(userId, prescriptionId)
                 .filter(prescription -> !prescription.isExpiredReadingAt(now))
@@ -53,6 +62,7 @@ public final class ConfirmPrescriptionService implements ConfirmPrescriptionUseC
             throw new InvalidPrescriptionStateException(reading.status());
         if (replacedPrescriptionId != null)
             requireConfirmed(userId, replacedPrescriptionId);
+        LocalDateTime firstDose = firstDoseAt == null ? null : requireNear(firstDoseAt, now);
 
         List<Prescription> active = prescriptions.findActive(userId);
         List<Medicine> replaced = new ArrayList<>();
@@ -71,10 +81,14 @@ public final class ConfirmPrescriptionService implements ConfirmPrescriptionUseC
         List<Medicine> accepted = keepsCurrent ? comparison.medicinesWithoutChanges() : comparison.medicines();
         boolean saves = changesSomething(accepted, comparison.unchangedIds(), replaced);
         if (saves) {
+            List<Medicine> withoutFirstDose = accepted.stream().filter(Medicine::needsFirstDose).toList();
+            if (!withoutFirstDose.isEmpty() && firstDose == null)
+                return answer(Outcome.ASK_FIRST_DOSE, phraseBuilder.askFirstDose(withoutFirstDose));
+
             Set<String> movedOrChanged = ids(accepted);
             if (!keepsCurrent)
                 changes.forEach(change -> movedOrChanged.addAll(ids(change.current())));
-            save(reading.confirm(now, accepted), active, replacedPrescriptionId, movedOrChanged, now);
+            save(reading.confirm(now, scheduled(accepted, firstDose, now)), active, replacedPrescriptionId, movedOrChanged, now);
         }
 
         if (keepsCurrent)
@@ -82,6 +96,22 @@ public final class ConfirmPrescriptionService implements ConfirmPrescriptionUseC
         return saves
                 ? answer(Outcome.CONFIRMED, phraseBuilder.prescriptionSaved())
                 : answer(Outcome.ALREADY_SAVED, phraseBuilder.alreadySaved());
+    }
+
+    private List<Medicine> scheduled(List<Medicine> medicines, LocalDateTime firstDose, LocalDateTime now) {
+        return medicines.stream()
+                .map(medicine -> medicine.needsFirstDose()
+                        ? calculator.schedule(medicine, firstDose)
+                        : calculator.continueRhythm(medicine, now))
+                .toList();
+    }
+
+    /** Una hora antes todavía se puede marcar, que es lo que pasa si la persona tarda en responder. */
+    private static LocalDateTime requireNear(LocalDateTime firstDoseAt, LocalDateTime now) {
+        LocalDateTime firstDose = firstDoseAt.truncatedTo(ChronoUnit.MINUTES);
+        if (firstDose.isBefore(now.minus(Medicine.DOSE_WINDOW)) || firstDose.isAfter(now.plus(MAX_WAIT)))
+            throw new InvalidFirstDoseException(firstDose);
+        return firstDose;
     }
 
     /** Una lectura sin confirmar no es una receta que se pueda cambiar. */

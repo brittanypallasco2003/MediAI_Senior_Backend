@@ -13,6 +13,7 @@ import com.mediai.senior.domain.enums.StatusEnum;
 import com.mediai.senior.domain.exceptions.InvalidPrescriptionStateException;
 
 /// @param startDate null hasta que el usuario confirma la lectura
+/// @param startHour null en las recetas nuevas: cada medicina guarda su primera toma
 /// @param endDate   último día con tomas; null si no está confirmada o si alguna medicina no indica duración
 public record Prescription
 (

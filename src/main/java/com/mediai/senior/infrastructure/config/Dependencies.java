@@ -88,10 +88,10 @@ public final class Dependencies {
             DoseRepository doses = new DynamoDoseRepository(dynamo, table, zone);
             return new UseCases(
                     new RequestPhotoUploadService(storage),
-                    new ReadPrescriptionService(prescriptions, storage, reader, calculator, matcher, phraseBuilder,
-                            voice, clock),
-                    new ConfirmPrescriptionService(prescriptions, matcher, phraseBuilder, voice, clock),
-                    new FindPrescriptionService(prescriptions, phraseBuilder, voice, clock),
+                    new ReadPrescriptionService(prescriptions, storage, reader, matcher, phraseBuilder, voice,
+                            clock),
+                    new ConfirmPrescriptionService(prescriptions, calculator, matcher, phraseBuilder, voice, clock),
+                    new FindPrescriptionService(prescriptions, doses, calculator, phraseBuilder, voice, clock),
                     new GetCurrentDoseService(prescriptions, doses, calculator, phraseBuilder, voice, clock),
                     new RegisterDoseService(prescriptions, doses, calculator, clock),
                     new FindDosesService(prescriptions, doses, calculator, clock));

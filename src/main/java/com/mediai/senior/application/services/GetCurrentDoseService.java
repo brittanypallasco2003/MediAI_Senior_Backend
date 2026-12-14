@@ -43,22 +43,18 @@ public final class GetCurrentDoseService implements GetCurrentDoseUseCase {
         List<DoseAdministration> taken = doses.findBetween(userId,
                 now.minus(Medicine.DOSE_WINDOW), now.plus(DoseScheduleCalculator.LOOK_AHEAD));
 
-        List<ScheduledDose> due = notTaken(calculator.dosesInWindow(active, now), taken);
+        List<ScheduledDose> due = calculator.notTaken(calculator.dosesInWindow(active, now), taken);
         List<String> phrases = due.isEmpty() ? nothingNow(active, taken, now) : phraseBuilder.dueNow(due);
         return new CurrentDose(due, voice.speak(phrases, SpeechSpeed.NORMAL));
     }
 
     private List<String> nothingNow(List<Prescription> active, List<DoseAdministration> taken, LocalDateTime now) {
-        List<ScheduledDose> upcoming = notTaken(calculator.upcomingDoses(active, now), taken);
+        List<ScheduledDose> upcoming = calculator.notTaken(calculator.upcomingDoses(active, now), taken);
         List<Medicine> today = active.stream()
                 .flatMap(prescription -> prescription.medicinesOn(now.toLocalDate()).stream())
                 .toList();
         return Stream.concat(
                 phraseBuilder.nothingNow(upcoming, now).stream(),
                 phraseBuilder.withoutFixedMoments(today).stream()).toList();
-    }
-
-    private static List<ScheduledDose> notTaken(List<ScheduledDose> scheduled, List<DoseAdministration> taken) {
-        return scheduled.stream().filter(dose -> taken.stream().noneMatch(mark -> mark.covers(dose))).toList();
     }
 }

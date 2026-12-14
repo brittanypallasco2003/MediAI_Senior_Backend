@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import com.mediai.senior.domain.Fixtures;
 import com.mediai.senior.domain.enums.MedicineForm;
 import com.mediai.senior.domain.enums.StatusEnum;
 import com.mediai.senior.domain.models.Medicine;
@@ -63,25 +64,64 @@ class MedicineMatcherTest {
     }
 
     @Test
+    void theHourOfTheFirstDoseIsNotAChange() {
+        Medicine morning = Fixtures.startingAt(MONDAY, named("a", "X"));
+        Medicine evening = Fixtures.startingAt(MONDAY.plusHours(11), named("b", "X"));
+
+        assertEquals(true, matcher.sameTreatment(morning, evening));
+        assertEquals(true, matcher.sameTreatment(
+                medicine("a", "X", "1 tab", 48, null, 5, "cada 48 horas"),
+                medicine("b", "X", "1 tab", 48, null, 5, "cada 2 días")));
+        assertEquals(false, matcher.sameTreatment(
+                medicine("a", "X", "1 tab", 10, null, 5, "cada 10 horas"),
+                medicine("b", "X", "1 tab", 12, null, 5, "cada 12 horas")));
+    }
+
+    @Test
+    void aMedicineWithoutFirstDoseIsNotUnchanged() {
+        Medicine current = medicine("old", "Ibuprofeno", "1 tab", 10, null, 5, "cada 10 horas").withStartDate(MONDAY);
+
+        MedicineComparison result = compare(List.of(current),
+                medicine("new", "Ibuprofeno", "1 tab", 10, null, 5, "cada 10 horas"));
+
+        assertEquals(List.of("old"), ids(result.medicines()));
+        assertEquals(List.of(), result.changes());
+        assertEquals(Set.of(), result.unchangedIds());
+    }
+
+    @Test
     void identicalMedicineKeepsItsIdAndStartDate() {
         MedicineComparison result = compare(List.of(started("old", "Losartán 50 mg")), named("new", "Losartán 50 mg"));
 
         assertEquals(List.of(), result.changes());
         assertEquals("old", result.medicines().getFirst().id());
         assertEquals(MONDAY, result.medicines().getFirst().startDate());
+        assertEquals(MONDAY, result.medicines().getFirst().firstDose());
+        assertEquals(started("old", "Losartán 50 mg").hours(), result.medicines().getFirst().hours());
+        assertEquals(Set.of("old"), result.unchangedIds());
     }
 
     @Test
-    void changedMedicineKeepsOnlyItsId() {
+    void changedMedicineKeepsOnlyItsIdAndRhythm() {
         MedicineComparison result = compare(List.of(started("old", "Losartán 50 mg")), named("new", "Losartán 100 mg"));
         Medicine changed = result.medicines().getFirst();
 
         assertEquals("old", changed.id());
         assertEquals("Losartán 100 mg", changed.name());
         assertNull(changed.startDate());
+        assertEquals(MONDAY, changed.firstDose());
         assertEquals(List.of(new MedicineChange(List.of(started("old", "Losartán 50 mg")), List.of(changed))),
                 result.changes());
         assertEquals(List.of(), result.medicinesWithoutChanges());
+    }
+
+    @Test
+    void anotherFrequencyNeedsAnotherFirstDose() {
+        Medicine changed = compare(List.of(started("old", "Losartán")),
+                medicine("new", "Losartán", "1 tab", 12, null, 5, "cada 12 horas")).medicines().getFirst();
+
+        assertEquals("old", changed.id());
+        assertEquals(true, changed.needsFirstDose());
     }
 
     @Test
@@ -183,13 +223,12 @@ class MedicineMatcherTest {
     }
 
     private static Medicine started(String id, String name) {
-        return named(id, name).withStartDate(MONDAY).withStatus(StatusEnum.ACTIVE);
+        return Fixtures.startingAt(MONDAY, named(id, name)).withStartDate(MONDAY).withStatus(StatusEnum.ACTIVE);
     }
 
     private static Medicine medicine(String id, String name, String dose, Integer waitingTimeHours,
             Integer timesPerDay, Integer durationDays, String originalText) {
-        return new DoseScheduleCalculator().schedule(new Medicine(id, name, dose, "VO", MedicineForm.PILL,
-                waitingTimeHours, timesPerDay, false, List.of(), List.of(), durationDays, null, null,
-                StatusEnum.PENDING, originalText, false), DoseScheduleCalculator.FIRST_HOUR);
+        return new Medicine(id, name, dose, "VO", MedicineForm.PILL, waitingTimeHours, timesPerDay, false,
+                List.of(), List.of(), durationDays, null, null, null, StatusEnum.PENDING, originalText, false);
     }
 }

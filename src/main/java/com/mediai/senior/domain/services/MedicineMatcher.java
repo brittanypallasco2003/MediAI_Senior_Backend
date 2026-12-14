@@ -86,9 +86,13 @@ public final class MedicineMatcher {
                     return medicine;
                 Medicine current = identical.get();
                 unmatched.remove(medicine.id());
-                if (!addsDetails(medicine, current))
+                // Sin primera toma, guardarla otra vez es la forma de preguntarla.
+                if (!addsDetails(medicine, current) && !current.needsFirstDose())
                     unchanged.add(current.id());
-                return completedWith(medicine, current).withId(current.id()).withStartDate(current.startDate());
+                return completedWith(medicine, current)
+                        .withId(current.id())
+                        .withStartDate(current.startDate())
+                        .withSchedule(current.firstDose(), current.hours());
             });
 
         List<MedicineChange> changes = new ArrayList<>();
@@ -144,9 +148,12 @@ public final class MedicineMatcher {
         return changes;
     }
 
-    /// Si el tratamiento es el mismo, el plazo no vuelve a empezar.
+    /// Si el tratamiento es el mismo, el plazo no vuelve a empezar. Con la misma frecuencia sigue el mismo horario,
+    /// aunque cambie la cantidad.
     private Medicine replacing(Medicine current, Medicine medicine) {
         Medicine carried = medicine.withId(current.id());
+        if (sameFrequency(current, medicine))
+            carried = carried.withSchedule(current.firstDose(), current.hours());
         return sameTreatment(current, medicine) ? carried.withStartDate(current.startDate()) : carried;
     }
 
@@ -199,13 +206,14 @@ public final class MedicineMatcher {
                 isBlank(medicine.instructions()) ? other.instructions() : medicine.instructions());
     }
 
-    /// "Cada 8 horas" y "3 veces al día" son iguales. Sin momentos fijos, decide lo que dice la receta.
+    /// "Cada 8 horas" y "3 veces al día" son iguales, sin importar a qué hora fue la primera toma. Sin intervalo ni
+    /// comidas, decide lo que dice la receta.
     static boolean sameFrequency(Medicine one, Medicine other) {
-        if (one.hasFixedMoments() && other.hasFixedMoments())
-            return one.followsMeals() == other.followsMeals()
-                    && one.hours().equals(other.hours())
-                    && one.mealMoments().equals(other.mealMoments());
-        return one.hasFixedMoments() == other.hasFixedMoments()
+        if (one.clockInterval().isPresent() || other.clockInterval().isPresent())
+            return one.clockInterval().equals(other.clockInterval());
+        if (one.followsMeals() && other.followsMeals())
+            return one.mealMoments().equals(other.mealMoments());
+        return one.followsMeals() == other.followsMeals()
                 && one.asNeeded() == other.asNeeded()
                 && Objects.equals(one.waitingTimeHours(), other.waitingTimeHours())
                 && Objects.equals(one.timesPerDay(), other.timesPerDay())

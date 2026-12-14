@@ -25,6 +25,7 @@ import com.mediai.senior.application.ports.input.ConfirmPrescriptionUseCase.Chan
 import com.mediai.senior.application.ports.input.FindDosesUseCase;
 import com.mediai.senior.domain.enums.SpeechSpeed;
 import com.mediai.senior.domain.exceptions.DoseNotFoundException;
+import com.mediai.senior.domain.exceptions.InvalidFirstDoseException;
 import com.mediai.senior.domain.exceptions.InvalidPhotoException;
 import com.mediai.senior.domain.exceptions.InvalidPrescriptionStateException;
 import com.mediai.senior.domain.exceptions.PrescriptionNotFoundException;
@@ -76,6 +77,9 @@ public class Handler implements RequestHandler<APIGatewayV2HTTPEvent, APIGateway
             return route(event, userId(event));
         } catch (InvalidRequestException e) {
             return error(400, "INVALID_REQUEST", e.getMessage());
+        } catch (InvalidFirstDoseException e) {
+            return error(400, "INVALID_REQUEST",
+                    "firstDoseAt debe estar entre una hora antes y 24 horas después de ahora");
         } catch (PrescriptionNotFoundException e) {
             return error(404, "PRESCRIPTION_NOT_FOUND", "No encontramos esa receta.");
         } catch (DoseNotFoundException e) {
@@ -125,7 +129,7 @@ public class Handler implements RequestHandler<APIGatewayV2HTTPEvent, APIGateway
         String replaced = request.replacedPrescriptionId() == null ? null
                 : requireId(request.replacedPrescriptionId(), "replacedPrescriptionId");
         return json(200, PrescriptionConfirmationResponse.of(useCases.confirmPrescription().execute(
-                userId, prescriptionId, replaced, answer(request.answer()))));
+                userId, prescriptionId, replaced, answer(request.answer()), request.firstDoseAt())));
     }
 
     private APIGatewayV2HTTPResponse registerDose(UseCases useCases, APIGatewayV2HTTPEvent event, String userId) {

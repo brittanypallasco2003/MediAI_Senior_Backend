@@ -10,9 +10,10 @@ import com.mediai.senior.domain.enums.MedicineForm;
 ///
 /// @param name           nombre de la medicina tal como quedó guardada
 /// @param dose           cantidad por toma, por ejemplo "1 tableta"; null si la receta no la traía
+/// @param frequency      frecuencia tal como está escrita en la receta; null si no la traía
 /// @param prescriptionId receta que se cambia con "Cambiar esta receta"
-/// @param hours          vacía si va con comidas o sin hora fija
-/// @param mealMoments    vacía si va por horas o sin hora fija
+/// @param hours          vacía si va con comidas, sin hora fija o a horas distintas cada día
+/// @param mealMoments    vacía si va por reloj o sin hora fija
 public record ProcessStep(
         int stepNumber,
         int totalSteps,
@@ -20,6 +21,7 @@ public record ProcessStep(
         String medicineId,
         String name,
         String dose,
+        String frequency,
         List<String> phrases,
         MedicineForm form,
         List<LocalTime> hours,

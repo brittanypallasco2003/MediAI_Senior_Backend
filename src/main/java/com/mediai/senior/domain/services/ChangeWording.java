@@ -8,6 +8,7 @@ import static com.mediai.senior.domain.services.ShortPhrases.join;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.OptionalInt;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.stream.Stream;
@@ -101,11 +102,13 @@ record ChangeWording(MedicineChange change, boolean name, boolean dose, boolean 
     private static String frequencyOf(Medicine medicine) {
         if (medicine.followsMeals())
             return join(medicine.mealMoments().stream().map(MealMoment::phrase).toList());
-        return switch (medicine.hours().size()) {
-            case 0 -> isBlank(medicine.originalText()) ? "sin horario escrito" : medicine.originalText();
-            case 1 -> "una vez al día";
-            case 24 -> "cada hora";
-            default -> "cada " + 24 / medicine.hours().size() + " horas";
+        OptionalInt interval = medicine.clockInterval();
+        if (interval.isEmpty())
+            return isBlank(medicine.originalText()) ? "sin horario escrito" : medicine.originalText();
+        return switch (interval.getAsInt()) {
+            case 1 -> "cada hora";
+            case 24 -> "una vez al día";
+            default -> "cada " + interval.getAsInt() + " horas";
         };
     }
 

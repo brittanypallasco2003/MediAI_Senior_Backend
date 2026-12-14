@@ -2,6 +2,10 @@ package com.mediai.senior.domain.models;
 
 import static com.mediai.senior.domain.Fixtures.activeSince;
 import static com.mediai.senior.domain.Fixtures.every;
+import static com.mediai.senior.domain.Fixtures.medicine;
+import static com.mediai.senior.domain.Fixtures.startingAt;
+import static com.mediai.senior.domain.Fixtures.timesPerDay;
+import static com.mediai.senior.domain.Fixtures.unscheduled;
 import static com.mediai.senior.domain.Fixtures.withMeals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -78,6 +82,39 @@ class MedicineTest {
 
         assertTrue(medicine.isInProgressAt(at(18, 7, 0)));
         assertFalse(medicine.isInProgressAt(at(18, 7, 1)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "8, 2026-12-19T01:20", "10, 2026-12-18T23:20", "24, 2026-12-18T09:20",
+            "48, 2026-12-18T09:20", "168, 2026-12-14T09:20" })
+    void theTermIsCountedFromTheFirstDose(int hours, LocalDateTime last) {
+        Medicine medicine = started(startingAt(at(14, 9, 20), every(hours, 5)), at(14, 9, 23));
+
+        assertEquals(Optional.of(last.toLocalDate()), medicine.lastDay());
+        assertTrue(medicine.isInProgressAt(last.plusHours(1)));
+        assertFalse(medicine.isInProgressAt(last.plusHours(1).plusSeconds(1)));
+        assertFalse(medicine.isWithinTreatment(at(14, 9, 19)));
+        assertTrue(medicine.isWithinTreatment(at(14, 9, 20)));
+        assertFalse(medicine.isWithinTreatment(at(19, 9, 20)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "1, true", "5, true", "8, true", "10, true", "48, true", "168, true", "169, false", "0, false" })
+    void anyIntervalUpToAWeekGoesByClock(int hours, boolean expected) {
+        assertEquals(expected, unscheduled(every(hours, 5)).needsFirstDose());
+    }
+
+    @Test
+    void onlyAsksForTheFirstDoseOfWhatGoesByClockAndHasNoSchedule() {
+        assertTrue(unscheduled(timesPerDay(3)).needsFirstDose());
+
+        assertFalse(every(8, 5).needsFirstDose(), "Ya tiene horas");
+        assertFalse(startingAt(at(14, 9, 20), every(10, 5)).needsFirstDose(), "Ya tiene primera toma");
+        assertFalse(timesPerDay(5).needsFirstDose());
+        assertFalse(withMeals(1, MealMoment.LUNCH).needsFirstDose());
+        assertFalse(medicine("X", 8, null, true, List.of(), 5, "si hay dolor").needsFirstDose());
+        assertFalse(medicine("X", 8, 2, false, List.of(), 5, "cada 8 horas, 2 veces al día").needsFirstDose());
     }
 
     private static Medicine started(Medicine medicine, LocalDateTime confirmedAt) {

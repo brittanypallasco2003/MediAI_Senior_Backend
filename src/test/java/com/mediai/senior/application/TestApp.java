@@ -55,11 +55,11 @@ public final class TestApp {
     private final VoiceService voice = new VoiceService(speech, storage);
 
     public final ReadPrescriptionUseCase read = new ReadPrescriptionService(
-            prescriptions, storage, reader, calculator, matcher, phraseBuilder, voice, clock);
+            prescriptions, storage, reader, matcher, phraseBuilder, voice, clock);
     public final ConfirmPrescriptionUseCase confirm = new ConfirmPrescriptionService(
-            prescriptions, matcher, phraseBuilder, voice, clock);
+            prescriptions, calculator, matcher, phraseBuilder, voice, clock);
     public final FindPrescriptionUseCase find = new FindPrescriptionService(
-            prescriptions, phraseBuilder, voice, clock);
+            prescriptions, doses, calculator, phraseBuilder, voice, clock);
     public final GetCurrentDoseUseCase currentDose = new GetCurrentDoseService(
             prescriptions, doses, calculator, phraseBuilder, voice, clock);
     public final RegisterDoseUseCase registerDose = new RegisterDoseService(
@@ -72,10 +72,9 @@ public final class TestApp {
         Clock local = clock.withZone(zone);
         return new UseCases(
                 new RequestPhotoUploadService(storage),
-                new ReadPrescriptionService(prescriptions, storage, reader, calculator, matcher, phraseBuilder,
-                        voice, local),
-                new ConfirmPrescriptionService(prescriptions, matcher, phraseBuilder, voice, local),
-                new FindPrescriptionService(prescriptions, phraseBuilder, voice, local),
+                new ReadPrescriptionService(prescriptions, storage, reader, matcher, phraseBuilder, voice, local),
+                new ConfirmPrescriptionService(prescriptions, calculator, matcher, phraseBuilder, voice, local),
+                new FindPrescriptionService(prescriptions, doses, calculator, phraseBuilder, voice, local),
                 new GetCurrentDoseService(prescriptions, doses, calculator, phraseBuilder, voice, local),
                 new RegisterDoseService(prescriptions, doses, calculator, local),
                 new FindDosesService(prescriptions, doses, calculator, local));
@@ -93,8 +92,25 @@ public final class TestApp {
         return confirm(prescriptionId, ChangeAnswer.NOT_ASKED);
     }
 
+    /** La primera toma es a las próximas 2 de la tarde. */
     public PrescriptionConfirmation confirm(String prescriptionId, ChangeAnswer answer) {
-        return confirm.execute(USER, prescriptionId, null, answer);
+        return confirm(prescriptionId, null, answer);
+    }
+
+    public PrescriptionConfirmation confirm(String prescriptionId, String replacedPrescriptionId,
+            ChangeAnswer answer) {
+        return confirm.execute(USER, prescriptionId, replacedPrescriptionId, answer, nextTwoPm());
+    }
+
+    public PrescriptionConfirmation confirmStartingAt(String prescriptionId, LocalDateTime firstDoseAt) {
+        return confirm.execute(USER, prescriptionId, null, ChangeAnswer.NOT_ASKED, firstDoseAt);
+    }
+
+    /** La de hoy cuenta mientras todavía se pueda marcar. */
+    private LocalDateTime nextTwoPm() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDateTime today = now.toLocalDate().atTime(14, 0);
+        return today.isBefore(now.minus(Medicine.DOSE_WINDOW)) ? today.plusDays(1) : today;
     }
 
     public Prescription saved(String prescriptionId) {
@@ -122,6 +138,13 @@ public final class TestApp {
         return new MedicineReading(high(name), high(dose), high("VO"), high(MedicineForm.PILL),
                 high(new Frequency("cada " + hours + " horas", hours, null, List.of(), false)), high(5),
                 Field.absent());
+    }
+
+    public static MedicineReading timesPerDay(int times, String name) {
+        MedicineReading medicine = every(8, name);
+        return new MedicineReading(medicine.name(), medicine.dose(), medicine.route(), medicine.form(),
+                high(new Frequency(times + " veces al día", null, times, List.of(), false)),
+                medicine.durationDays(), medicine.instructions());
     }
 
     public static MedicineReading withInstructions(MedicineReading medicine, String instructions) {

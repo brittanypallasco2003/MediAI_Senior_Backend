@@ -45,7 +45,7 @@ Una regla de GitHub protege `dev`: todo entra por PR y el merge se bloquea hasta
 
 ### Para evaluar a cualquier hora
 
-Una toma se puede marcar desde una hora antes hasta una hora después. Con una medicina "cada 8 horas", eso deja muchas horas del día sin nada que marcar. Para probar "¿Qué me toca ahora?" y "Ya me la tomé" en cualquier momento, conviene una receta **ficticia** que incluya:
+Una toma se puede marcar desde una hora antes hasta una hora después. Con una medicina "cada 8 horas", eso deja muchas horas del día sin nada que marcar. La primera toma se puede marcar al confirmar si se elige la hora actual. Para probar "¿Qué me toca ahora?" y "Ya me la tomé" en cualquier momento, conviene una receta **ficticia** que incluya:
 
 > Lágrimas artificiales. 1 gota en cada ojo, cada 2 horas, por 5 días.
 
@@ -131,11 +131,14 @@ Puede tardar hasta 29 segundos. Si falla con 500, se puede repetir con el mismo 
 ### 3. `POST /prescriptions/{prescriptionId}/confirmation`: el usuario dijo "Sí, es correcto"
 
 ```json
-{ "replacedPrescriptionId": null, "answer": null }
+{ "replacedPrescriptionId": null, "answer": null, "firstDoseAt": null }
 ```
 
 - `replacedPrescriptionId`: la receta elegida en "Cambiar esta receta". Sin este campo, la nueva se suma a las demás.
 - `answer`: `"YES"` o `"NO"`, solo después de recibir `ASK_CHANGE`.
+- `firstDoseAt`: cuándo es la primera toma, por ejemplo `"2026-12-14T09:20:00"`, solo después de recibir `ASK_FIRST_DOSE`. Es la hora de la persona, sin zona, entre una hora antes y 24 horas después de ahora. Si no cumple, responde 400.
+
+Las preguntas llegan de a una. Si ya se respondió `ASK_CHANGE`, la llamada con `firstDoseAt` repite también el mismo `answer`.
 
 Responde `outcome` y `message`:
 
@@ -144,7 +147,10 @@ Responde `outcome` y `message`:
 | `CONFIRMED` | Quedó guardada |
 | `ALREADY_SAVED` | Todo era igual a lo que ya toma |
 | `ASK_CHANGE` | **No se guardó nada.** El mensaje pregunta si el médico hizo el cambio. Se muestran los botones "Sí" y "No" y se repite la llamada con `answer` |
+| `ASK_FIRST_DOSE` | **No se guardó nada.** El mensaje pregunta cuándo es la primera toma. Se repite la llamada con `firstDoseAt` |
 | `KEPT_CURRENT` | Respondió que no: sigue con lo anterior |
+
+Las demás tomas se cuentan desde la primera: "cada 8 horas" desde las 9:20 son las 9:20, 17:20 y 1:20. Es una sola hora para todas las medicinas nuevas de la receta. No se pregunta por las que van con comidas, las que son solo si hay un síntoma, las que no tienen un intervalo claro ("5 veces al día") ni las que ya tienen horario. Si solo cambió la cantidad, la medicina sigue con el ritmo que traía.
 
 ### 4. `GET /medicines?speed=normal|slow`: las medicinas vigentes
 
@@ -153,10 +159,11 @@ Responde `outcome` y `message`:
   "steps": [{
     "stepNumber": 1, "totalSteps": 2,
     "prescriptionId": "bc248353-…", "medicineId": "0f6c…",
-    "name": "Losartán", "dose": "1 tableta",
+    "name": "Losartán", "dose": "1 tableta", "frequency": "cada 8 horas",
     "form": "PILL",
-    "hours": ["06:00:00", "14:00:00", "22:00:00"],
+    "hours": ["09:20:00", "17:20:00", "01:20:00"],
     "mealMoments": [],
+    "nextDose": { "dateTime": "2026-12-14T17:20:00", "mealMoment": null },
     "message": { "phrases": ["Tome una pastilla de Losartán."], "audioUrl": "https://…" }
   }]
 }
@@ -165,7 +172,9 @@ Responde `outcome` y `message`:
 - `steps` está vacía si no hay tratamiento vigente.
 - `name` y `dose` son los de la medicina guardada, para armar la lista sin tener que leer las frases. `dose` puede ser `null`.
 - `form`: `PILL`, `CAPSULE`, `SYRUP`, `DROPS`, `CREAM`, `INHALER`, `INJECTION` u `OTHER`.
-- `hours` y `mealMoments` son para los íconos. Si las dos están vacías, la medicina no tiene hora fija.
+- `nextDose`: la próxima toma sin marcar, desde una hora antes de ahora. Es lo que se muestra como hora de la medicina. Es `null` si no tiene hora fija o si ya no le quedan tomas. Si `mealMoment` no es `null`, la hora es solo de referencia y no se muestra.
+- `frequency`: la frecuencia tal como está escrita en la receta; puede ser `null`.
+- `hours` y `mealMoments` son para los íconos. `hours` también va vacía si las horas cambian de un día a otro, como en "cada 10 horas": eso no significa que no tenga hora fija.
 - `mealMoments`: `FASTING`, `BEFORE_BREAKFAST`, `BREAKFAST`, `AFTER_BREAKFAST`, `BEFORE_LUNCH`, `LUNCH`, `AFTER_LUNCH`, `BEFORE_DINNER`, `DINNER`, `AFTER_DINNER` o `BEDTIME`.
 
 ### 5. `GET /doses/current`: "¿Qué me toca ahora?"
