@@ -1,9 +1,9 @@
 name: Desplegar backend
 
-# Un merge en dev es un push a dev. Un push directo también despliega.
+# Un merge en dev o en main es un push a esa rama. Las dos despliegan en la misma pila: queda el último despliegue.
 on:
   push:
-    branches: [dev]
+    branches: [dev, main]
 
 permissions:
   contents: read

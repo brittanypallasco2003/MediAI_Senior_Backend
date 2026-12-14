@@ -37,10 +37,12 @@ MEDIAI_FOTOS=/ruta/fotos AWS_PROFILE=perfil ./gradlew test --tests '*LiveReading
 
 | Acción | Cuándo corre | Qué hace |
 |---|---|---|
-| `.github/workflows/tests.yml` | Al abrir un PR hacia `dev` y con cada push a ese PR | Pasa los tests. No entra a AWS |
-| `.github/workflows/deploy.yml` | Con cada merge en `dev` | Valida el template, construye y despliega en `mediai-senior-backend` |
+| `.github/workflows/tests.yml` | Al abrir un PR hacia `dev` o `main` y con cada push a ese PR | Pasa los tests. No entra a AWS |
+| `.github/workflows/deploy.yml` | Con cada merge en `dev` o en `main` | Valida el template, construye y despliega en `mediai-senior-backend` |
 
-Una regla de GitHub protege `dev`: todo entra por PR y el merge se bloquea hasta que pase `tests`. Está en *Settings → Rules* del repositorio.
+Las dos ramas despliegan en la misma pila, con los mismos datos: queda el último despliegue. Por eso todo entra primero en `dev` y después pasa a `main`.
+
+Una regla de GitHub protege `dev` y `main`: todo entra por PR y el merge se bloquea hasta que pase `tests`. Está en *Settings → Rules* del repositorio.
 
 
 ### Para evaluar a cualquier hora

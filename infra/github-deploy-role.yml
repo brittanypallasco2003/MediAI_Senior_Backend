@@ -4,9 +4,9 @@ Description: Acceso de GitHub Actions para desplegar el backend de MediAI Senior
 Parameters:
 
   IdentidadGitHub:
-    Type: String
-    Default: repo:brittanypallasco2003@117743650/MediAI_Senior_Backend@1493441550:ref:refs/heads/dev
-    Description: Repositorio y rama que pueden desplegar. Los números son los ID que GitHub incluye en la identidad
+    Type: CommaDelimitedList
+    Default: repo:brittanypallasco2003@117743650/MediAI_Senior_Backend@1493441550:ref:refs/heads/dev,repo:brittanypallasco2003@117743650/MediAI_Senior_Backend@1493441550:ref:refs/heads/main
+    Description: Repositorio y ramas que pueden desplegar, separados por comas. Los números son los ID que GitHub incluye en la identidad
     AllowedPattern: ^repo:[^*?]+:ref:refs/heads/[^*?]+$
 
   Pila:
