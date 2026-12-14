@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -17,8 +18,11 @@ import com.mediai.senior.domain.enums.StatusEnum;
 /// Lo que la receta no trae queda en null o en una lista vacía, y la forma en `OTHER`: nunca se supone.
 ///
 /// @param asNeeded             la receta dice "si hay dolor" o similar
-/// @param hours                vacía si va con comidas o si habría que inventarlas
+/// @param hours                horas del día en que se repite; vacía si va con comidas, si cambian cada día, como
+///                             "cada 10 horas", o si no se conocen
 /// @param startDate            inicio del tratamiento; null hasta que se confirma
+/// @param firstDose            primera toma, que eligió el usuario: las demás se cuentan desde ella. Es null si no va
+///                             por reloj y en las recetas guardadas antes de preguntarla, que siguen sus `hours`
 /// @param originalText         frecuencia tal como está escrita en la receta
 /// @param hasUnreadableDetails la vía, la duración o las indicaciones no se leyeron bien
 public record Medicine(
@@ -34,6 +38,7 @@ public record Medicine(
         List<LocalTime> hours,
         Integer durationDays,
         LocalDateTime startDate,
+        LocalDateTime firstDose,
         String instructions,
         StatusEnum status,
         String originalText,
@@ -46,6 +51,9 @@ public record Medicine(
 
     private static final int HOURS_PER_DAY = 24;
 
+    /// Una semana. Un número mayor es más probable que sea un error de lectura.
+    private static final int MAX_HOURS_BETWEEN_DOSES = 7 * HOURS_PER_DAY;
+
     public Medicine {
         form = form == null ? MedicineForm.OTHER : form;
         mealMoments = mealMoments == null ? List.of() : mealMoments.stream().distinct().sorted().toList();
@@ -53,20 +61,33 @@ public record Medicine(
         durationDays = durationDays != null && durationDays > 0 ? durationDays : null;
     }
 
-    /// Vacío si las tomas no se repiten igual todos los días, como "cada 48 horas", o si los datos de la
-    /// receta se contradicen.
-    public OptionalInt intervalBetweenDoses() {
-        if (!hasFrequency())
-            return OptionalInt.empty();
-        if (timesPerDay != null && !dividesDay(timesPerDay))
+    /// Vacío si la receta se contradice o si habría que inventar el intervalo, como en "5 veces al día".
+    public OptionalInt hoursBetweenDoses() {
+        if (!hasFrequency() || timesPerDay != null && !dividesDay(timesPerDay))
             return OptionalInt.empty();
 
         int interval = waitingTimeHours != null ? waitingTimeHours : HOURS_PER_DAY / timesPerDay;
-        if (!dividesDay(interval))
+        if (interval < 1 || interval > MAX_HOURS_BETWEEN_DOSES)
             return OptionalInt.empty();
         if (timesPerDay != null && interval * timesPerDay != HOURS_PER_DAY)
             return OptionalInt.empty();
         return OptionalInt.of(interval);
+    }
+
+    /// Vacío, además, si las tomas no se repiten igual todos los días, como "cada 10 horas" o "cada 48 horas".
+    public OptionalInt intervalBetweenDoses() {
+        OptionalInt interval = hoursBetweenDoses();
+        return interval.isPresent() && dividesDay(interval.getAsInt()) ? interval : OptionalInt.empty();
+    }
+
+    /// Horas entre tomas de una medicina que va por reloj. Vacío si va con comidas o solo cuando hay un síntoma.
+    public OptionalInt clockInterval() {
+        return asNeeded || !mealMoments.isEmpty() ? OptionalInt.empty() : hoursBetweenDoses();
+    }
+
+    /// Va por reloj, pero nadie ha dicho desde cuándo contar.
+    public boolean needsFirstDose() {
+        return firstDose == null && hours.isEmpty() && clockInterval().isPresent();
     }
 
     /// Las comidas solo cuentan si concuerdan con la frecuencia escrita.
@@ -80,7 +101,7 @@ public record Medicine(
     }
 
     public boolean hasFixedMoments() {
-        return followsMeals() || !hours.isEmpty();
+        return followsMeals() || firstDose != null || !hours.isEmpty();
     }
 
     /// El plazo son días completos de 24 horas: el total de tomas no depende de la hora en que se confirme.
@@ -105,34 +126,41 @@ public record Medicine(
                         .orElse(true);
     }
 
-    public Medicine withHours(List<LocalTime> newHours) {
+    /// @param newFirstDose null en las recetas que solo tienen horas
+    public Medicine withSchedule(LocalDateTime newFirstDose, List<LocalTime> newHours) {
         return new Medicine(id, name, dose, route, form, waitingTimeHours, timesPerDay, asNeeded, mealMoments,
-                newHours, durationDays, startDate, instructions, status, originalText, hasUnreadableDetails);
+                newHours, durationDays, startDate, newFirstDose, instructions, status, originalText,
+                hasUnreadableDetails);
     }
 
     public Medicine withStatus(StatusEnum newStatus) {
         return new Medicine(id, name, dose, route, form, waitingTimeHours, timesPerDay, asNeeded, mealMoments,
-                hours, durationDays, startDate, instructions, newStatus, originalText, hasUnreadableDetails);
+                hours, durationDays, startDate, firstDose, instructions, newStatus, originalText,
+                hasUnreadableDetails);
     }
 
     public Medicine withId(String newId) {
         return new Medicine(newId, name, dose, route, form, waitingTimeHours, timesPerDay, asNeeded, mealMoments,
-                hours, durationDays, startDate, instructions, status, originalText, hasUnreadableDetails);
+                hours, durationDays, startDate, firstDose, instructions, status, originalText,
+                hasUnreadableDetails);
     }
 
     public Medicine withStartDate(LocalDateTime newStartDate) {
         return new Medicine(id, name, dose, route, form, waitingTimeHours, timesPerDay, asNeeded, mealMoments,
-                hours, durationDays, newStartDate, instructions, status, originalText, hasUnreadableDetails);
+                hours, durationDays, newStartDate, firstDose, instructions, status, originalText,
+                hasUnreadableDetails);
     }
 
     public Medicine withDetails(String newRoute, String newInstructions) {
         return new Medicine(id, name, dose, newRoute, form, waitingTimeHours, timesPerDay, asNeeded, mealMoments,
-                hours, durationDays, startDate, newInstructions, status, originalText, hasUnreadableDetails);
+                hours, durationDays, startDate, firstDose, newInstructions, status, originalText,
+                hasUnreadableDetails);
     }
 
-    /// Al confirmar a las 14:30, la toma de las 14:00 todavía se ofrece y es la primera.
+    /// El plazo se cuenta desde la primera toma. Sin ella, al confirmar a las 14:30 la toma de las 14:00 todavía se
+    /// ofrece y es la primera.
     private LocalDateTime firstMoment() {
-        return startDate.minus(DOSE_WINDOW);
+        return firstDose != null ? firstDose : startDate.minus(DOSE_WINDOW);
     }
 
     private Optional<LocalDateTime> endOfTreatment() {
@@ -141,12 +169,25 @@ public record Medicine(
                 : Optional.of(firstMoment().plusDays(durationDays));
     }
 
-    /// Las tomas se repiten cada día, así que la última está en las 24 horas previas al final.
     private Optional<LocalDateTime> lastDose() {
-        return endOfTreatment().flatMap(end -> Stream.of(end.toLocalDate().minusDays(1), end.toLocalDate())
+        return endOfTreatment().flatMap(end -> firstDose != null ? lastClockDose(end) : lastDailyDose(end));
+    }
+
+    private Optional<LocalDateTime> lastClockDose(LocalDateTime end) {
+        return clockInterval().stream()
+                .mapToObj(interval -> {
+                    long hoursToLastDose = firstDose.until(end, ChronoUnit.HOURS) - 1;
+                    return firstDose.plusHours(hoursToLastDose / interval * interval);
+                })
+                .findFirst();
+    }
+
+    /// Las tomas se repiten cada día, así que la última está en las 24 horas previas al final.
+    private Optional<LocalDateTime> lastDailyDose(LocalDateTime end) {
+        return Stream.of(end.toLocalDate().minusDays(1), end.toLocalDate())
                 .flatMap(date -> doseTimes().map(date::atTime))
                 .filter(dose -> dose.isBefore(end))
-                .max(Comparator.naturalOrder()));
+                .max(Comparator.naturalOrder());
     }
 
     private Stream<LocalTime> doseTimes() {
