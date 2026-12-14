@@ -1,9 +1,171 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
+Description: MediAI Senior - lee recetas médicas y recuerda las tomas con voz
+
+Parameters:
+
+  OrigenPWA:
+    Type: String
+    Description: Origen del frontend permitido por CORS, sin barra final (por ejemplo https://app.ejemplo.com)
+    AllowedPattern: ^https?://[^/*\s]+$
+    ConstraintDescription: Debe ser un origen completo, con http o https, sin barra final ni comodines
+
+  ModeloLectura:
+    Type: String
+    Default: us.amazon.nova-pro-v1:0
+    Description: Perfil de inferencia de Amazon Nova que lee la foto
+    AllowedPattern: ^us\.amazon\.nova-[a-z0-9.:-]+$
+
+  Voz:
+    Type: String
+    Default: Mia
+    Description: Voz de Amazon Polly que lee los textos. Mia es la voz femenina en español de México (es-MX)
+
+  MotorVoz:
+    Type: String
+    Default: standard
+    AllowedValues: [standard, neural, long-form, generative]
+    Description: Motor de Amazon Polly que genera la voz Mia. En us-east-2 solo está disponible standard
+
+Globals:
+  Function:
+    Runtime: java25
+    CodeUri: .
+    SnapStart:
+      ApplyOn: PublishedVersions
+    AutoPublishAlias: live
+    LoggingConfig:
+      LogGroup: !Ref MediAILogGroup
 
 Resources:
+
+  Photos:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      LifecycleConfiguration:
+        Rules:
+          - Id: borrar-fotos-7-dias
+            Status: Enabled
+            Prefix: fotos/
+            ExpirationInDays: 7
+          - Id: borrar-audios-30-dias
+            Status: Enabled
+            Prefix: voz/
+            ExpirationInDays: 30
+      CorsConfiguration:
+        CorsRules:
+          - AllowedMethods: [PUT, GET]
+            AllowedOrigins: [!Ref OrigenPWA]
+            AllowedHeaders: ['*']
+            MaxAge: 3000
+
+  Tabla:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: PK, AttributeType: S }
+        - { AttributeName: SK, AttributeType: S }
+      KeySchema:
+        - { AttributeName: PK, KeyType: HASH }
+        - { AttributeName: SK, KeyType: RANGE }
+      TimeToLiveSpecification: { AttributeName: vence, Enabled: true }
+
+  Usuarios:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolTier: ESSENTIALS
+      UsernameAttributes: [email]
+      UsernameConfiguration: { CaseSensitive: false }
+      AutoVerifiedAttributes: [email]
+      Policies:
+        # Larga pero sin mayúsculas ni símbolos obligatorios: una frase corta es más fácil de recordar.
+        PasswordPolicy:
+          MinimumLength: 10
+          RequireUppercase: false
+          RequireLowercase: false
+          RequireNumbers: false
+          RequireSymbols: false
+        SignInPolicy:
+          AllowedFirstAuthFactors: [PASSWORD]
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - { Name: verified_email, Priority: 1 }
+      EmailConfiguration:
+        EmailSendingAccount: COGNITO_DEFAULT
+      VerificationMessageTemplate:
+        DefaultEmailOption: CONFIRM_WITH_CODE
+        EmailSubject: Su código de MediAI Senior
+        EmailMessage: 'Su código de MediAI Senior es {####}. No lo comparta con nadie.'
+
+  GrupoAdultoMayor:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: adulto_mayor
+      Description: Rol que recibe toda persona al registrarse
+      UserPoolId: !Ref Usuarios
+
+  ClienteWeb:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref Usuarios
+      GenerateSecret: false
+      ExplicitAuthFlows: [ALLOW_USER_SRP_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      AccessTokenValidity: 60
+      IdTokenValidity: 60
+      RefreshTokenValidity: 30
+      TokenValidityUnits: { AccessToken: minutes, IdToken: minutes, RefreshToken: days }
+
+  Guardrail:
+    Type: AWS::Bedrock::Guardrail
+    Properties:
+      Name: !Sub ${AWS::StackName}-lectura
+      Description: Filtra contenido dañino en la lectura de recetas
+      BlockedInputMessaging: Contenido bloqueado
+      BlockedOutputsMessaging: Contenido bloqueado
+      ContentPolicyConfig:
+        FiltersConfig:
+          - { Type: HATE, InputStrength: MEDIUM, OutputStrength: MEDIUM }
+          - { Type: INSULTS, InputStrength: MEDIUM, OutputStrength: MEDIUM }
+          - { Type: VIOLENCE, InputStrength: MEDIUM, OutputStrength: MEDIUM }
+          - { Type: MISCONDUCT, InputStrength: MEDIUM, OutputStrength: MEDIUM }
+          # Bajo: "óvulos vaginales" o "crema para uso genital" son indicaciones normales.
+          - { Type: SEXUAL, InputStrength: LOW, OutputStrength: LOW }
+
+  VersionGuardrail:
+    Type: AWS::Bedrock::GuardrailVersion
+    Properties:
+      GuardrailIdentifier: !GetAtt Guardrail.GuardrailId
+
   Api:
     Type: AWS::Serverless::HttpApi
+    Properties:
+      Auth:
+        DefaultAuthorizer: Cognito
+        Authorizers:
+          Cognito:
+            IdentitySource: $request.header.Authorization
+            JwtConfiguration:
+              issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${Usuarios}
+              audience: [!Ref ClienteWeb]
+      CorsConfiguration:
+        AllowOrigins: [!Ref OrigenPWA]
+        AllowMethods: [GET, POST]
+        AllowHeaders: [authorization, content-type, x-time-zone]
+        MaxAge: 3600
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 10
+        ThrottlingBurstLimit: 20
 
   MediAILogGroup:
     Type: AWS::Logs::LogGroup
@@ -14,16 +176,112 @@ Resources:
   MediAIFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: .
       Handler: com.mediai.senior.infrastructure.adapters.input.lambda.Handler::handleRequest
-      Runtime: java25
       MemorySize: 2048
+      # API Gateway corta a los 30 s.
       Timeout: 29
-      LoggingConfig:
-        LogGroup: !Ref MediAILogGroup
+      Environment:
+        Variables:
+          BUCKET: !Ref Photos
+          TABLA: !Ref Tabla
+          MODELO_LECTURA: !Ref ModeloLectura
+          GUARDRAIL_ID: !GetAtt Guardrail.GuardrailId
+          GUARDRAIL_VERSION: !GetAtt VersionGuardrail.Version
+          VOZ: !Ref Voz
+          MOTOR_VOZ: !Ref MotorVoz
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Sid: FotosYAudios
+              Effect: Allow
+              Action: [s3:GetObject, s3:PutObject]
+              Resource:
+                - !Sub ${Photos.Arn}/fotos/*
+                - !Sub ${Photos.Arn}/voz/*
+            # Sin esto, S3 responde 403 en vez de 404 y no se sabría que un archivo todavía no existe.
+            - Sid: SaberSiExiste
+              Effect: Allow
+              Action: s3:ListBucket
+              Resource: !GetAtt Photos.Arn
+            - Sid: RecetasYTomas
+              Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:Query]
+              Resource: !GetAtt Tabla.Arn
+            # Polly no permite limitar esta acción a un recurso.
+            - Sid: Voz
+              Effect: Allow
+              Action: polly:SynthesizeSpeech
+              Resource: '*'
+            # El perfil "us." reparte la lectura entre estas Regiones de EE. UU.
+            - Sid: LeerFoto
+              Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource:
+                - !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModeloLectura}
+                - !Sub
+                  - arn:${AWS::Partition}:bedrock:us-east-1::foundation-model/${Modelo}
+                  - { Modelo: !Select [1, !Split ['us.', !Ref ModeloLectura]] }
+                - !Sub
+                  - arn:${AWS::Partition}:bedrock:us-east-2::foundation-model/${Modelo}
+                  - { Modelo: !Select [1, !Split ['us.', !Ref ModeloLectura]] }
+                - !Sub
+                  - arn:${AWS::Partition}:bedrock:us-west-2::foundation-model/${Modelo}
+                  - { Modelo: !Select [1, !Split ['us.', !Ref ModeloLectura]] }
+            - Sid: UsarGuardrail
+              Effect: Allow
+              Action: bedrock:ApplyGuardrail
+              Resource: !GetAtt Guardrail.GuardrailArn
       Events:
-        Hola: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET, Path: /hola } }
+        PedirSubida:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: /prescriptions/upload-url }
+        LeerReceta:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: '/prescriptions/{id}/reading' }
+        ConfirmarReceta:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: '/prescriptions/{id}/confirmation' }
+        VerTratamiento:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: /medicines }
+        QueMeTocaAhora:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: GET, Path: /doses/current }
+        MarcarToma:
+          Type: HttpApi
+          Properties: { ApiId: !Ref Api, Method: POST, Path: /doses }
+
+  PostConfirmationFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: com.mediai.senior.infrastructure.adapters.input.lambda.PostConfirmationHandler::handleRequest
+      # Cognito espera 5 s como máximo; con más memoria, Java arranca más rápido.
+      MemorySize: 1024
+      Timeout: 5
+      Events:
+        CorreoConfirmado:
+          Type: Cognito
+          Properties: { UserPool: !Ref Usuarios, Trigger: PostConfirmation }
+
+  # Va aparte: dentro de la función, el User Pool y la función dependerían el uno del otro.
+  PermisoAsignarRol:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: asignar-rol-inicial
+      Roles: [!Ref PostConfirmationFunctionRole]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: cognito-idp:AdminAddUserToGroup
+            Resource: !GetAtt Usuarios.Arn
 
 Outputs:
   UrlApi:
     Value: !Sub https://${Api}.execute-api.${AWS::Region}.amazonaws.com
+  UserPoolId:
+    Value: !Ref Usuarios
+  ClienteWebId:
+    Value: !Ref ClienteWeb
+  RegionAws:
+    Value: !Ref AWS::Region

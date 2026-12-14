@@ -1,1 +1,205 @@
-# MediAI_Senior_Backend
+# MediAI Senior: backend
+
+Lee la foto de una receta médica, calcula las horas de las tomas y las explica con voz, en frases cortas para adultos mayores.
+
+Java 25, Gradle y AWS SAM. Amazon Nova Pro, en Bedrock, solo transcribe la foto. Java comprueba los datos contra el texto copiado y calcula las horas, las fechas y las frases.
+
+## Estructura
+
+| Carpeta | Contenido |
+|---|---|
+| `domain/` | Reglas puras: horas, vigencia, comparación de medicinas y frases. Interfaces de persistencia |
+| `application/` | Casos de uso (`ports/input`), lo que necesitan de afuera (`ports/output`) y su implementación (`services`) |
+| `infrastructure/` | `Handler` HTTP, trigger de Cognito, adaptadores de AWS y `config/Dependencies`, que arma todo |
+
+## Probar y desplegar
+
+```bash
+./gradlew test                              # no necesita cuenta de AWS ni Docker
+sam validate --lint --region us-east-2
+sam build
+sam deploy --stack-name mediai-senior-backend --region us-east-2 \
+  --resolve-s3 --capabilities CAPABILITY_IAM --confirm-changeset \
+  --parameter-overrides OrigenPWA=https://el-frontend
+```
+
+Antes del primer despliegue, comprobar en la consola de Bedrock que el modelo `us.amazon.nova-pro-v1:0` responde en la cuenta.
+
+Para ver cómo lee el modelo real una carpeta de fotos **ficticias** (usa la cuenta de AWS y tiene costo):
+
+```bash
+MEDIAI_FOTOS=/ruta/fotos AWS_PROFILE=perfil ./gradlew test --tests '*LiveReadingTest' -i
+```
+
+`OrigenPWA` admite un solo origen. Para desarrollar en local se despliega con `http://localhost:5173`.
+
+### Para evaluar a cualquier hora
+
+Una toma se puede marcar desde una hora antes hasta una hora después. Con una medicina "cada 8 horas", eso deja muchas horas del día sin nada que marcar. Para probar "¿Qué me toca ahora?" y "Ya me la tomé" en cualquier momento, conviene una receta **ficticia** que incluya:
+
+> Lágrimas artificiales. 1 gota en cada ojo, cada 2 horas, por 5 días.
+
+Cada 2 horas siempre hay una toma dentro del margen.
+
+## Inicio de sesión
+
+Con Cognito, con correo y contraseña. El despliegue entrega `UserPoolId` y `ClienteWebId`.
+
+| Caso | Llamadas a Cognito |
+|---|---|
+| Crear la cuenta | `SignUp` con el correo y la contraseña → `ConfirmSignUp` con el código que llega al correo → entrar |
+| Entrar | `InitiateAuth` (`USER_SRP_AUTH`) → `RespondToAuthChallenge` (`PASSWORD_VERIFIER`) |
+| Pedir otro código de registro | `ResendConfirmationCode` |
+| Olvidó la contraseña | `ForgotPassword` → `ConfirmForgotPassword` con el código y la contraseña nueva |
+
+- SRP comprueba la contraseña sin enviarla. El cálculo lo hace una librería, como `aws-amplify`: no conviene programarlo a mano.
+- La contraseña necesita 10 caracteres o más. No exige mayúsculas, números ni símbolos.
+- La sesión dura 30 días con el refresh token. El access token dura 1 hora.
+- Los códigos los envía Cognito desde `no-reply@verificationemail.com`, con un cupo diario bajo. Si se agota, responde `LimitExceededException`. Para enviar más hace falta SES fuera del sandbox.
+
+## API
+
+Todas las rutas exigen `Authorization: Bearer <access token>`. Sin un token válido responden 401.
+
+- Todas las peticiones deben llevar la zona horaria del celular, para que "ahora" sea la hora de la persona:
+
+  ```js
+  headers: { 'X-Time-Zone': Intl.DateTimeFormat().resolvedOptions().timeZone }  // "Europe/Madrid"
+  ```
+
+  Sin este encabezado se usa la hora de Colombia (`America/Bogota`). Con una zona que no existe, responde 400.
+- Las fechas y horas van sin zona y son las del reloj de la persona. Se muestran y se devuelven tal cual: `toISOString()` las cambiaría a UTC.
+- Donde aparece `message`, trae `phrases` (texto para mostrar, en orden) y `audioUrl` (enlace a un MP3 con esas mismas frases). `audioUrl` sirve durante 1 hora y es `null` si no se pudo generar la voz: en ese caso se muestra solo el texto.
+- Los `medicineId` y `prescriptionId` son UUID que entrega la API.
+- Un campo que no existe en el cuerpo de la petición responde 400, con la lista de los que se aceptan.
+
+### 1. `GET /prescriptions/upload-url`: pedir dónde subir la foto
+
+No guarda nada: cada llamada entrega un `prescriptionId` y un enlace nuevos. Responde 200:
+
+```json
+{ "prescriptionId": "bc248353-…", "uploadUrl": "https://…" }
+```
+
+La foto se sube directo a S3, antes de 5 minutos y **sin** el encabezado `Authorization`:
+
+```js
+await fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: foto })
+```
+
+`Content-Type` debe ser exactamente `image/jpeg`, porque va en la firma. La foto puede pesar hasta 3,5 MB: hay que comprimirla antes.
+
+### 2. `POST /prescriptions/{prescriptionId}/reading`: leer la foto
+
+`attempt` es el número de foto que lleva el usuario, desde 1. Cada foto nueva necesita su propio `GET /prescriptions/upload-url`.
+
+```json
+{ "attempt": 1 }
+```
+
+```json
+{
+  "outcome": "LEGIBLE",
+  "message": { "phrases": ["Encontré 2 medicinas: Losartán y Metformina."], "audioUrl": "https://…" }
+}
+```
+
+| `outcome` | Qué hacer |
+|---|---|
+| `LEGIBLE` | Preguntar si es correcto. La lectura sin confirmar vence a las 24 horas |
+| `RETAKE_PHOTO` | Pedir otra foto, con `attempt` más 1 |
+| `ASK_FOR_HELP` | Desde el segundo intento: dejar de insistir |
+
+Puede tardar hasta 29 segundos. Si falla con 500, se puede repetir con el mismo `prescriptionId`: una foto ya leída no se vuelve a leer.
+
+### 3. `POST /prescriptions/{prescriptionId}/confirmation`: el usuario dijo "Sí, es correcto"
+
+```json
+{ "replacedPrescriptionId": null, "answer": null }
+```
+
+- `replacedPrescriptionId`: la receta elegida en "Cambiar esta receta". Sin este campo, la nueva se suma a las demás.
+- `answer`: `"YES"` o `"NO"`, solo después de recibir `ASK_CHANGE`.
+
+Responde `outcome` y `message`:
+
+| `outcome` | Significado |
+|---|---|
+| `CONFIRMED` | Quedó guardada |
+| `ALREADY_SAVED` | Todo era igual a lo que ya toma |
+| `ASK_CHANGE` | **No se guardó nada.** El mensaje pregunta si el médico hizo el cambio. Se muestran los botones "Sí" y "No" y se repite la llamada con `answer` |
+| `KEPT_CURRENT` | Respondió que no: sigue con lo anterior |
+
+### 4. `GET /medicines?speed=normal|slow`: las medicinas vigentes
+
+```json
+{
+  "steps": [{
+    "stepNumber": 1, "totalSteps": 2,
+    "prescriptionId": "bc248353-…", "medicineId": "0f6c…",
+    "form": "PILL",
+    "hours": ["06:00:00", "14:00:00", "22:00:00"],
+    "mealMoments": [],
+    "message": { "phrases": ["Tome una pastilla de Losartán."], "audioUrl": "https://…" }
+  }]
+}
+```
+
+- `steps` está vacía si no hay tratamiento vigente.
+- `form`: `PILL`, `CAPSULE`, `SYRUP`, `DROPS`, `CREAM`, `INHALER`, `INJECTION` u `OTHER`.
+- `hours` y `mealMoments` son para los íconos. Si las dos están vacías, la medicina no tiene hora fija.
+- `mealMoments`: `FASTING`, `BEFORE_BREAKFAST`, `BREAKFAST`, `AFTER_BREAKFAST`, `BEFORE_LUNCH`, `LUNCH`, `AFTER_LUNCH`, `BEFORE_DINNER`, `DINNER`, `AFTER_DINNER` o `BEDTIME`.
+
+### 5. `GET /doses/current`: "¿Qué me toca ahora?"
+
+```json
+{
+  "doses": [{
+    "medicineId": "0f6c…", "name": "Losartán", "dose": "1 tab", "form": "PILL",
+    "dateTime": "2026-12-14T14:00:00", "mealMoment": null
+  }],
+  "message": { "phrases": ["…"], "audioUrl": "https://…" }
+}
+```
+
+`doses` trae lo que falta marcar, desde una hora antes hasta una hora después. Si está vacía, el mensaje anuncia la próxima. Si `mealMoment` no es `null`, la hora de `dateTime` es solo de referencia y no se le muestra al usuario.
+
+### 6. `POST /doses`: "Ya me la tomé"
+
+Con los valores de `GET /doses/current`, sin modificarlos:
+
+```json
+{ "medicineId": "0f6c…", "dateTime": "2026-12-14T14:00:00" }
+```
+
+Responde 204 sin cuerpo. Repetir la llamada no duplica la toma.
+
+### Errores
+
+```json
+{ "error": "PRESCRIPTION_NOT_FOUND", "message": "No encontramos esa receta." }
+```
+
+| Estado | `error` | Causa |
+|---|---|---|
+| 400 | `INVALID_REQUEST` | Falta un campo, no cumple el formato o no existe; `message` es para quien programa |
+| 401 | (lo responde API Gateway) | Token ausente o vencido |
+| 404 | `PRESCRIPTION_NOT_FOUND` | No existe, es de otra persona, venció sin confirmar o la foto no se subió |
+| 404 | `DOSE_NOT_FOUND` | Esa toma no está en la ventana actual |
+| 409 | `PRESCRIPTION_NOT_CONFIRMABLE` | Ya se cambió por otra |
+| 422 | `INVALID_PHOTO` | Pesa más de 3,5 MB o no es JPEG, PNG ni WebP |
+| 429 | (lo responde API Gateway) | Demasiadas peticiones |
+| 500 | `INTERNAL_ERROR` | Se puede reintentar |
+
+Una foto ilegible **no** es un error: responde 200 con `RETAKE_PHOTO` o `ASK_FOR_HELP`.
+
+## Datos
+
+| Dato | Se borra |
+|---|---|
+| Fotos | A los 7 días |
+| Audios | A los 30 días |
+| Lecturas sin confirmar | A las 24 horas |
+| Recetas terminadas o cambiadas, y tomas | A los 30 días. Una receta sin fecha final no se borra sola |
+
+Los registros no incluyen recetas, fotos, correos ni tokens. El perfil `us.` de Bedrock puede procesar la foto en otra Región de EE. UU.

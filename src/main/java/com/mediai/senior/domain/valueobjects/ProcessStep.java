@@ -1,5 +1,24 @@
 package com.mediai.senior.domain.valueobjects;
 
-public record ProcessStep(Integer stepNumber, String description) {
+import java.time.LocalTime;
+import java.util.List;
+
+import com.mediai.senior.domain.enums.MealMoment;
+import com.mediai.senior.domain.enums.MedicineForm;
+
+/// Paso de una sola medicina, por ejemplo "Paso 2 de 3".
+///
+/// @param prescriptionId receta que se cambia con "Cambiar esta receta"
+/// @param hours          vacía si va con comidas o sin hora fija
+/// @param mealMoments    vacía si va por horas o sin hora fija
+public record ProcessStep(
+        int stepNumber,
+        int totalSteps,
+        String prescriptionId,
+        String medicineId,
+        List<String> phrases,
+        MedicineForm form,
+        List<LocalTime> hours,
+        List<MealMoment> mealMoments) {
 
 }
