@@ -5,10 +5,10 @@ Description: MediAI Senior - lee recetas médicas y recuerda las tomas con voz
 Parameters:
 
   OrigenPWA:
-    Type: String
-    Description: Origen del frontend permitido por CORS, sin barra final (por ejemplo https://app.ejemplo.com)
+    Type: CommaDelimitedList
+    Description: Orígenes del frontend permitidos por CORS, separados por comas y sin barra final (por ejemplo https://app.ejemplo.com,http://localhost:5173)
     AllowedPattern: ^https?://[^/*\s]+$
-    ConstraintDescription: Debe ser un origen completo, con http o https, sin barra final ni comodines
+    ConstraintDescription: Cada valor debe ser un origen completo, con http o https, sin barra final ni comodines
 
   ModeloLectura:
     Type: String
@@ -63,7 +63,7 @@ Resources:
       CorsConfiguration:
         CorsRules:
           - AllowedMethods: [PUT, GET]
-            AllowedOrigins: [!Ref OrigenPWA]
+            AllowedOrigins: !Ref OrigenPWA
             AllowedHeaders: ['*']
             MaxAge: 3000
 
@@ -159,7 +159,7 @@ Resources:
               issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${Usuarios}
               audience: [!Ref ClienteWeb]
       CorsConfiguration:
-        AllowOrigins: [!Ref OrigenPWA]
+        AllowOrigins: !Ref OrigenPWA
         AllowMethods: [GET, POST]
         AllowHeaders: [authorization, content-type, x-time-zone]
         MaxAge: 3600

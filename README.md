@@ -20,7 +20,7 @@ sam validate --lint --region us-east-2
 sam build
 sam deploy --stack-name mediai-senior-backend --region us-east-2 \
   --resolve-s3 --capabilities CAPABILITY_IAM --confirm-changeset \
-  --parameter-overrides OrigenPWA=https://el-frontend
+  --parameter-overrides 'OrigenPWA=https://mediai-senior-frontend.amplify.app,http://localhost:5173'
 ```
 
 Antes del primer despliegue, comprobar en la consola de Bedrock que el modelo `us.amazon.nova-pro-v1:0` responde en la cuenta.
@@ -31,7 +31,7 @@ Para ver cómo lee el modelo real una carpeta de fotos **ficticias** (usa la cue
 MEDIAI_FOTOS=/ruta/fotos AWS_PROFILE=perfil ./gradlew test --tests '*LiveReadingTest' -i
 ```
 
-`OrigenPWA` admite un solo origen. Para desarrollar en local se despliega con `http://localhost:5173`.
+`OrigenPWA` admite varios orígenes separados por comas, sin espacios ni barra final. El despliegue automático los toma de la variable `ORIGEN_PWA` del repositorio en GitHub.
 
 ### Tests y despliegue automáticos
 
