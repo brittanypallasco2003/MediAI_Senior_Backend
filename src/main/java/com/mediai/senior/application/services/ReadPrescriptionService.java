@@ -17,7 +17,6 @@ import com.mediai.senior.domain.exceptions.PrescriptionNotFoundException;
 import com.mediai.senior.domain.models.Medicine;
 import com.mediai.senior.domain.models.Prescription;
 import com.mediai.senior.domain.repository.PrescriptionRepository;
-import com.mediai.senior.domain.services.DoseScheduleCalculator;
 import com.mediai.senior.domain.services.MedicineMatcher;
 import com.mediai.senior.domain.services.PhraseBuilder;
 import com.mediai.senior.domain.valueobjects.ReadingResult;
@@ -30,19 +29,17 @@ public final class ReadPrescriptionService implements ReadPrescriptionUseCase {
     private final PrescriptionRepository prescriptions;
     private final StoragePort storage;
     private final PrescriptionReaderPort reader;
-    private final DoseScheduleCalculator calculator;
     private final MedicineMatcher matcher;
     private final PhraseBuilder phraseBuilder;
     private final VoiceService voice;
     private final Clock clock;
 
     public ReadPrescriptionService(PrescriptionRepository prescriptions, StoragePort storage,
-            PrescriptionReaderPort reader, DoseScheduleCalculator calculator, MedicineMatcher matcher,
-            PhraseBuilder phraseBuilder, VoiceService voice, Clock clock) {
+            PrescriptionReaderPort reader, MedicineMatcher matcher, PhraseBuilder phraseBuilder,
+            VoiceService voice, Clock clock) {
         this.prescriptions = prescriptions;
         this.storage = storage;
         this.reader = reader;
-        this.calculator = calculator;
         this.matcher = matcher;
         this.phraseBuilder = phraseBuilder;
         this.voice = voice;
@@ -66,13 +63,13 @@ public final class ReadPrescriptionService implements ReadPrescriptionUseCase {
         return found(prescriptions.saveReading(pending(userId, prescriptionId, reading, now)));
     }
 
+    /** Las horas se asignan al confirmar, cuando la persona dice su primera toma. */
     private Prescription pending(String userId, String prescriptionId, ReadingResult reading, LocalDateTime now) {
         List<Medicine> medicines = reading.medicines().stream()
                 .map(read -> read.toMedicine(UUID.randomUUID().toString()))
-                .map(medicine -> calculator.schedule(medicine, DoseScheduleCalculator.FIRST_HOUR))
                 .toList();
-        return new Prescription(prescriptionId, userId, StatusEnum.PENDING, now, null,
-                DoseScheduleCalculator.FIRST_HOUR, null, matcher.mergeIdentical(medicines));
+        return new Prescription(prescriptionId, userId, StatusEnum.PENDING, now, null, null, null,
+                matcher.mergeIdentical(medicines));
     }
 
     private PrescriptionReading found(Prescription prescription) {
