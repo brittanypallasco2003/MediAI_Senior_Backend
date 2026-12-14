@@ -62,6 +62,7 @@ class HandlerTest {
         assertEquals("[\"06:00:00\",\"14:00:00\",\"22:00:00\"]", step.get("hours").toString());
         assertEquals("cada 8 horas", step.get("frequency").asText());
         assertEquals("{\"dateTime\":\"2026-12-14T14:00:00\",\"mealMoment\":null}", step.get("nextDose").toString());
+        assertEquals("2026-12-19T06:00:00", step.get("lastDose").asText());
 
         JsonNode dose = json(call("GET /doses/current", null)).at("/doses/0");
         assertEquals("Losartán", dose.get("name").asText());
@@ -114,6 +115,7 @@ class HandlerTest {
 
         JsonNode step = json(call("GET /medicines", null)).at("/steps/0");
         assertTrue(step.get("nextDose").isNull());
+        assertTrue(step.get("lastDose").isNull());
         assertEquals("5 veces al día", step.get("frequency").asText());
     }
 

@@ -102,7 +102,8 @@ public final class PhraseBuilder {
             for (Medicine medicine : prescription.medicinesOn(today))
                 steps.add(new ProcessStep(steps.size() + 1, total, prescription.id(), medicine.id(),
                         medicine.name(), medicine.dose(), medicine.originalText(), describe(medicine), medicine.form(),
-                        medicine.hours(), medicine.followsMeals() ? medicine.mealMoments() : List.of()));
+                        medicine.hours(), medicine.followsMeals() ? medicine.mealMoments() : List.of(),
+                        medicine.lastDose().orElse(null)));
         return List.copyOf(steps);
     }
 

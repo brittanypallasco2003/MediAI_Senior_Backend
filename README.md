@@ -164,6 +164,7 @@ Las demás tomas se cuentan desde la primera: "cada 8 horas" desde las 9:20 son 
     "hours": ["09:20:00", "17:20:00", "01:20:00"],
     "mealMoments": [],
     "nextDose": { "dateTime": "2026-12-14T17:20:00", "mealMoment": null },
+    "lastDose": "2026-12-19T01:20:00",
     "message": { "phrases": ["Tome una pastilla de Losartán."], "audioUrl": "https://…" }
   }]
 }
@@ -173,6 +174,7 @@ Las demás tomas se cuentan desde la primera: "cada 8 horas" desde las 9:20 son 
 - `name` y `dose` son los de la medicina guardada, para armar la lista sin tener que leer las frases. `dose` puede ser `null`.
 - `form`: `PILL`, `CAPSULE`, `SYRUP`, `DROPS`, `CREAM`, `INHALER`, `INJECTION` u `OTHER`.
 - `nextDose`: la próxima toma sin marcar, desde una hora antes de ahora. Es lo que se muestra como hora de la medicina. Es `null` si no tiene hora fija o si ya no le quedan tomas. Si `mealMoment` no es `null`, la hora es solo de referencia y no se muestra.
+- `lastDose`: la última toma del tratamiento. Después de ella no hay más, aunque `hours` o `mealMoments` traigan horas posteriores ese día. Es `null` si la receta no indica duración o si no tiene hora fija.
 - `frequency`: la frecuencia tal como está escrita en la receta; puede ser `null`.
 - `hours` y `mealMoments` son para los íconos. `hours` también va vacía si las horas cambian de un día a otro, como en "cada 10 horas": eso no significa que no tenga hora fija.
 - `mealMoments`: `FASTING`, `BEFORE_BREAKFAST`, `BREAKFAST`, `AFTER_BREAKFAST`, `BEFORE_LUNCH`, `LUNCH`, `AFTER_LUNCH`, `BEFORE_DINNER`, `DINNER`, `AFTER_DINNER` o `BEDTIME`.

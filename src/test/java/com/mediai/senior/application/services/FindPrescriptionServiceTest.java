@@ -57,6 +57,18 @@ class FindPrescriptionServiceTest {
     }
 
     @Test
+    void onTheLastDayItSaysWhichDoseIsTheLastOne() {
+        app.readAndConfirm("rx-1", every(8, "Losartán"));
+        app.clock.set(at(19, 5, 30));
+
+        SpokenStep step = app.find.execute(USER, SpeechSpeed.NORMAL).getFirst();
+
+        assertEquals(at(19, 6, 0), step.nextDose().dateTime());
+        assertEquals(at(19, 6, 0), step.step().lastDose(), "Las 14:00 y las 22:00 ya no son del tratamiento");
+        assertEquals(3, step.step().hours().size());
+    }
+
+    @Test
     void finishedPendingAndForeignPrescriptionsAreNotShown() {
         app.readAndConfirm("rx-1", every(8, "Losartán"));
         app.read("rx-2", every(12, "Metformina"));

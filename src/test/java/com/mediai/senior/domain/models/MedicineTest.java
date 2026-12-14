@@ -44,6 +44,7 @@ class MedicineTest {
         assertEquals(15, doses.size());
         assertEquals(first, doses.getFirst());
         assertEquals(last, doses.getLast());
+        assertEquals(Optional.of(last), medicine.lastDose());
         assertEquals(Optional.of(last.toLocalDate()), medicine.lastDay());
     }
 
@@ -56,12 +57,14 @@ class MedicineTest {
     @Test
     void withoutFixedHoursItEndsWhenTheTermEnds() {
         assertEquals(Optional.of(day(19)), started(every(48, 5), at(14, 14, 30)).lastDay());
+        assertEquals(Optional.empty(), started(every(48, 5), at(14, 14, 30)).lastDose());
     }
 
     @Test
     void withoutDurationItNeverEnds() {
         Medicine medicine = started(every(8, null), at(14, 9, 0));
 
+        assertEquals(Optional.empty(), medicine.lastDose());
         assertEquals(Optional.empty(), medicine.lastDay());
         assertTrue(medicine.isWithinTreatment(at(14, 14, 0).plusYears(1)));
         assertTrue(medicine.isInProgressAt(at(14, 14, 0).plusYears(1)));
@@ -91,6 +94,7 @@ class MedicineTest {
     void theTermIsCountedFromTheFirstDose(int hours, LocalDateTime last) {
         Medicine medicine = started(startingAt(at(14, 9, 20), every(hours, 5)), at(14, 9, 23));
 
+        assertEquals(Optional.of(last), medicine.lastDose());
         assertEquals(Optional.of(last.toLocalDate()), medicine.lastDay());
         assertTrue(medicine.isInProgressAt(last.plusHours(1)));
         assertFalse(medicine.isInProgressAt(last.plusHours(1).plusSeconds(1)));

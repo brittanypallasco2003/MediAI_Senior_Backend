@@ -1,5 +1,6 @@
 package com.mediai.senior.domain.valueobjects;
 
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
@@ -14,6 +15,7 @@ import com.mediai.senior.domain.enums.MedicineForm;
 /// @param prescriptionId receta que se cambia con "Cambiar esta receta"
 /// @param hours          vacía si va con comidas, sin hora fija o a horas distintas cada día
 /// @param mealMoments    vacía si va por reloj o sin hora fija
+/// @param lastDose       última toma del tratamiento; null si la receta no indica duración o si no tiene hora fija
 public record ProcessStep(
         int stepNumber,
         int totalSteps,
@@ -25,6 +27,7 @@ public record ProcessStep(
         List<String> phrases,
         MedicineForm form,
         List<LocalTime> hours,
-        List<MealMoment> mealMoments) {
+        List<MealMoment> mealMoments,
+        LocalDateTime lastDose) {
 
 }
