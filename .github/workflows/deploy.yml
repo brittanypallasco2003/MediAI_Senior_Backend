@@ -48,7 +48,6 @@ jobs:
       - name: Construir
         run: sam build
 
-      # Después de construir: los pasos anteriores no necesitan acceso a AWS.
       - name: Entrar a AWS
         uses: aws-actions/configure-aws-credentials@v6
         with:
