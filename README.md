@@ -42,26 +42,6 @@ MEDIAI_FOTOS=/ruta/fotos AWS_PROFILE=perfil ./gradlew test --tests '*LiveReading
 
 Una regla de GitHub protege `dev`: todo entra por PR y el merge se bloquea hasta que pase `tests`. Está en *Settings → Rules* del repositorio.
 
-Si un paso del despliegue falla, no se despliega. `sam build` también ejecuta los tests, así que el código ya fusionado se vuelve a comprobar.
-
-GitHub entra a AWS con credenciales temporales (OIDC), sin claves guardadas y sin importar quién haga el merge. En *Settings → Secrets and variables → Actions* del repositorio hay dos valores:
-
-| Nombre | Tipo | Contenido |
-|---|---|---|
-| `AWS_DEPLOY_ROLE_ARN` | Secreto | Salida `RolArn` de la pila `mediai-senior-github-deploy` |
-| `ORIGEN_PWA` | Variable | Valor de `OrigenPWA` |
-
-El rol está en `infra/github-deploy-role.yml` y no lo despliega el workflow. Se crea o se cambia a mano:
-
-```bash
-sam deploy -t infra/github-deploy-role.yml --stack-name mediai-senior-github-deploy \
-  --region us-east-2 --resolve-s3 --capabilities CAPABILITY_NAMED_IAM --confirm-changeset \
-  --parameter-overrides ApiId=<comienzo de UrlApi> UserPoolId=<UserPoolId>
-```
-
-- El rol solo actualiza la pila. No puede crear ni borrar la tabla, el User Pool, la API ni el bucket de fotos: si un cambio lo necesita, el despliegue falla y hay que hacerlo a mano.
-- Si el template usa un servicio de AWS nuevo, primero hay que añadir sus permisos al rol.
-- Cambiar el `Default` de un parámetro no cambia la pila ya desplegada: hay que añadirlo a `--parameter-overrides` en el workflow.
 
 ### Para evaluar a cualquier hora
 
