@@ -11,8 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.time.LocalTime;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -45,8 +45,8 @@ class ReadPrescriptionServiceTest {
         assertEquals(StatusEnum.PENDING, saved.status());
         assertEquals(at(14, 9, 0), saved.createdAt());
         assertNull(saved.startDate());
-        assertEquals(List.of(LocalTime.of(6, 0), LocalTime.of(14, 0), LocalTime.of(22, 0)),
-                saved.medicines().getFirst().hours());
+        assertEquals(List.of(), saved.medicines().getFirst().hours(), "Nadie ha dicho cuándo es la primera toma");
+        assertTrue(saved.medicines().getFirst().needsFirstDose());
         assertNotEquals(saved.medicines().get(0).id(), saved.medicines().get(1).id());
     }
 

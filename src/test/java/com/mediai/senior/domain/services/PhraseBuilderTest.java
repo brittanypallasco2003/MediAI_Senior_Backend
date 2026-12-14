@@ -5,6 +5,7 @@ import static com.mediai.senior.domain.Fixtures.active;
 import static com.mediai.senior.domain.Fixtures.detailed;
 import static com.mediai.senior.domain.Fixtures.every;
 import static com.mediai.senior.domain.Fixtures.medicine;
+import static com.mediai.senior.domain.Fixtures.startingAt;
 import static com.mediai.senior.domain.Fixtures.timesPerDay;
 import static com.mediai.senior.domain.Fixtures.withMeals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -141,6 +142,24 @@ class PhraseBuilderTest {
     }
 
     @Test
+    void aDoseInSeveralDaysSaysItsDate() {
+        Prescription prescription = active(startingAt(at(14, 9, 20), every(48, 5)));
+
+        assertEquals("Después le toca Losartán, el miércoles 16 de diciembre a las 9 y 20 de la mañana.",
+                next(prescription, at(14, 11, 0)).get(1));
+        assertEquals("Después le toca Losartán, mañana a las 9 y 20 de la mañana.",
+                next(prescription, at(15, 11, 0)).get(1));
+    }
+
+    @Test
+    void asksOnceForTheFirstDoseOfAllTheMedicines() {
+        assertEquals(List.of("¿Cuándo toma la primera dosis de Amoxicilina y Paracetamol?"),
+                builder.askFirstDose(List.of(named("Amoxicilina"), named("Paracetamol"))));
+        assertEquals(List.of("¿Cuándo usa la primera dosis de Timolol?"),
+                builder.askFirstDose(List.of(detailed("1 gota", "oftálmica", MedicineForm.DROPS, null, false))));
+    }
+
+    @Test
     void medicinesWithoutFixedMomentsAreNotForgotten() {
         assertEquals(List.of("Losartán no tiene hora fija.", "La receta dice: cada 48 horas."),
                 builder.withoutFixedMoments(List.of(every(48, 5), withMeals(1, MealMoment.LUNCH))));
@@ -151,6 +170,9 @@ class PhraseBuilderTest {
         assertEquals(List.of("Usted ya toma una pastilla de Losartán cada 8 horas.",
                 "La receta nueva dice una vez al día.", "¿Su médico le hizo este cambio?"),
                 builder.askChange(List.of(change(every(8, 5), every(24, 5)))));
+        assertEquals(List.of("Usted ya toma una pastilla de Losartán cada 10 horas.",
+                "La receta nueva dice cada 48 horas.", "¿Su médico le hizo este cambio?"),
+                builder.askChange(List.of(change(startingAt(MONDAY, every(10, 5)), every(48, 5)))));
         assertEquals(List.of("Usted ya toma una pastilla de Losartán por 5 días.",
                 "La receta nueva dice sin fecha final.", "¿Su médico le hizo este cambio?"),
                 builder.askChange(List.of(change(every(8, 5), every(8, null)))));

@@ -3,6 +3,7 @@ package com.mediai.senior.application.services;
 import static com.mediai.senior.application.TestApp.USER;
 import static com.mediai.senior.application.TestApp.at;
 import static com.mediai.senior.application.TestApp.every;
+import static com.mediai.senior.application.TestApp.timesPerDay;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
@@ -88,7 +89,8 @@ class GetCurrentDoseServiceTest {
     /** La receta para evaluadores del README depende de esto. */
     @Test
     void everyTwoHoursThereIsAlwaysSomethingToTake() {
-        app.readAndConfirm("rx-1", every(2, "Lágrimas artificiales"));
+        app.read("rx-1", every(2, "Lágrimas artificiales"));
+        app.confirmStartingAt("rx-1", at(14, 9, 0));
 
         for (LocalDateTime now = at(14, 9, 0); now.isBefore(at(15, 9, 0)); now = now.plusMinutes(30)) {
             app.clock.set(now);
@@ -98,10 +100,21 @@ class GetCurrentDoseServiceTest {
 
     @Test
     void remembersMedicinesWithoutFixedHours() {
-        app.readAndConfirm("rx-1", every(48, "Alendronato"));
+        app.readAndConfirm("rx-1", timesPerDay(5, "Aciclovir"));
 
-        assertEquals(List.of(NOTHING_NOW, "Alendronato no tiene hora fija.", "La receta dice: cada 48 horas."),
+        assertEquals(List.of(NOTHING_NOW, "Aciclovir no tiene hora fija.", "La receta dice: 5 veces al día."),
                 phrasesAt(at(14, 10, 0)));
+    }
+
+    @Test
+    void everyTwoDaysAnnouncesTheRightDay() {
+        app.read("rx-1", every(48, "Alendronato"));
+        app.confirmStartingAt("rx-1", at(14, 9, 0));
+        take("rx-1", at(14, 9, 0));
+
+        assertEquals(List.of(NOTHING_NOW,
+                "Después le toca Alendronato, el miércoles 16 de diciembre a las 9 de la mañana."),
+                phrasesAt(at(14, 9, 5)));
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.mediai.senior.infrastructure.adapters.input.lambda;
 import static com.mediai.senior.application.TestApp.USER;
 import static com.mediai.senior.application.TestApp.at;
 import static com.mediai.senior.application.TestApp.every;
+import static com.mediai.senior.application.TestApp.timesPerDay;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -47,7 +48,10 @@ class HandlerTest {
         assertTrue(reading.at("/message/audioUrl").asText().startsWith("https://"));
 
         app.clock.set(at(14, 13, 30));
-        JsonNode confirmation = json(confirm(id, null));
+        JsonNode question = json(confirm(id, null));
+        assertEquals("ASK_FIRST_DOSE", question.get("outcome").asText());
+        assertEquals("¿Cuándo toma la primera dosis de Losartán?", question.at("/message/phrases/0").asText());
+        JsonNode confirmation = json(confirm(id, "{\"firstDoseAt\":\"2026-12-14T14:00:00\"}"));
         assertEquals("CONFIRMED", confirmation.get("outcome").asText());
 
         JsonNode step = json(call("GET /medicines", null)).at("/steps/0");
@@ -56,6 +60,8 @@ class HandlerTest {
         assertEquals(id, step.get("prescriptionId").asText());
         assertEquals("PILL", step.get("form").asText());
         assertEquals("[\"06:00:00\",\"14:00:00\",\"22:00:00\"]", step.get("hours").toString());
+        assertEquals("cada 8 horas", step.get("frequency").asText());
+        assertEquals("{\"dateTime\":\"2026-12-14T14:00:00\",\"mealMoment\":null}", step.get("nextDose").toString());
 
         JsonNode dose = json(call("GET /doses/current", null)).at("/doses/0");
         assertEquals("Losartán", dose.get("name").asText());
@@ -73,6 +79,8 @@ class HandlerTest {
         JsonNode after = json(call("GET /doses/current", null));
         assertTrue(after.get("doses").isEmpty());
         assertTrue(after.at("/message/phrases/1").asText().contains("10 de la noche"), after.toString());
+        assertEquals("2026-12-14T22:00:00",
+                json(call("GET /medicines", null)).at("/steps/0/nextDose/dateTime").asText());
     }
 
     @Test
@@ -85,6 +93,28 @@ class HandlerTest {
         assertEquals("CONFIRMED", json(confirm(OTHER_RX, "{\"answer\":\"YES\"}")).get("outcome").asText());
         assertEquals(400, confirm(OTHER_RX, "{\"answer\":\"SI\"}").getStatusCode());
         assertEquals(400, confirm(OTHER_RX, "{\"answer\":\"tal vez\"}").getStatusCode());
+    }
+
+    @Test
+    void theFirstDoseIsALocalTimeNearNow() throws IOException {
+        app.read(RX, every(8, "Losartán"));
+
+        for (String wrong : List.of("2026-12-14T07:59:00", "2026-12-15T09:01:00", "2026-12-14T14:00:00Z", "ahora")) {
+            APIGatewayV2HTTPResponse response = confirm(RX, "{\"firstDoseAt\":\"" + wrong + "\"}");
+            assertEquals(400, response.getStatusCode(), wrong);
+            assertEquals("INVALID_REQUEST", json(response).get("error").asText());
+        }
+        assertEquals("CONFIRMED",
+                json(confirm(RX, "{\"firstDoseAt\":\"2026-12-14T09:00\"}")).get("outcome").asText());
+    }
+
+    @Test
+    void aMedicineWithoutFixedHoursHasNoNextDose() throws IOException {
+        app.readAndConfirm(RX, timesPerDay(5, "Aciclovir"));
+
+        JsonNode step = json(call("GET /medicines", null)).at("/steps/0");
+        assertTrue(step.get("nextDose").isNull());
+        assertEquals("5 veces al día", step.get("frequency").asText());
     }
 
     @Test
@@ -139,7 +169,7 @@ class HandlerTest {
         APIGatewayV2HTTPResponse response = confirm(OTHER_RX, "{\"reemplaza\":\"" + RX + "\"}");
         assertEquals(400, response.getStatusCode());
         assertEquals("INVALID_REQUEST", json(response).get("error").asText());
-        assertEquals("El cuerpo trae un campo desconocido. Se aceptan: answer, replacedPrescriptionId",
+        assertEquals("El cuerpo trae un campo desconocido. Se aceptan: answer, firstDoseAt, replacedPrescriptionId",
                 json(response).get("message").asText());
         assertEquals(1, json(call("GET /medicines", null)).get("steps").size(), "No se guardó la receta nueva");
 

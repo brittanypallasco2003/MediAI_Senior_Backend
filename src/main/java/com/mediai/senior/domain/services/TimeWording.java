@@ -30,7 +30,10 @@ final class TimeWording {
     static String dayOf(ScheduledDose dose, LocalDateTime now) {
         // De noche, "mañana a las 12 de la noche" confunde: la madrugada se entiende como esta misma noche.
         boolean tonight = dose.dateTime().getHour() < 5 && now.until(dose.dateTime(), ChronoUnit.HOURS) < 12;
-        return dose.dateTime().toLocalDate().equals(now.toLocalDate()) || tonight ? "" : "mañana ";
+        LocalDate day = dose.dateTime().toLocalDate();
+        if (day.equals(now.toLocalDate()) || tonight)
+            return "";
+        return day.equals(now.toLocalDate().plusDays(1)) ? "mañana " : "el " + date(day) + " ";
     }
 
     static String article(LocalTime time) {

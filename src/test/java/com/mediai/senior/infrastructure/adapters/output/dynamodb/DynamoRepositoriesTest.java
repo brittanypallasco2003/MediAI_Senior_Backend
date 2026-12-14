@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -78,11 +79,29 @@ class DynamoRepositoriesTest {
     void nothingIsLostWhenSaving() {
         Prescription full = Fixtures.active(Fixtures.every(8, 5), Fixtures.timesPerDay(5),
                 Fixtures.withMeals(2, MealMoment.BREAKFAST, MealMoment.DINNER),
-                Fixtures.detailed("5 ml", "oftálmica", null, "ojo derecho & izquierdo", true));
+                Fixtures.detailed("5 ml", "oftálmica", null, "ojo derecho & izquierdo", true),
+                Fixtures.startingAt(NOW.plusMinutes(20), Fixtures.every(10, 5)));
         prescriptions.saveAll(List.of(full));
 
         assertEquals(Optional.of(full), prescriptions.findById(USER, full.id()));
         assertEquals(List.of(full), prescriptions.findActive(USER));
+    }
+
+    /** Así quedó guardada una receta antes de que existiera firstDose. */
+    @Test
+    void aPrescriptionSavedWithoutFirstDoseKeepsItsHours() {
+        Prescription old = Fixtures.active(Fixtures.every(8, 5));
+        prescriptions.saveAll(List.of(old));
+        Map<String, AttributeValue> item = new HashMap<>(item("RX#rx-1"));
+        String withoutFirstDose = item.get("datos").s().replace("\"firstDose\":null,", "");
+        assertFalse(withoutFirstDose.contains("firstDose"));
+        item.put("datos", AttributeValue.fromS(withoutFirstDose));
+        dynamo.putItem(put -> put.tableName(TABLE).item(item));
+
+        Medicine medicine = prescriptions.findActive(USER).getFirst().medicines().getFirst();
+        assertEquals(old.medicines().getFirst(), medicine);
+        assertEquals(List.of(LocalTime.of(6, 0), LocalTime.of(14, 0), LocalTime.of(22, 0)), medicine.hours());
+        assertFalse(medicine.needsFirstDose());
     }
 
     @Test

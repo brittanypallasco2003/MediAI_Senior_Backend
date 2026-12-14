@@ -98,7 +98,7 @@ public record ReadingResult(List<MedicineReading> medicines, IllegibleReason rea
             return name.confidence() == Confidence.HIGH && !dose.isLow() && !frequency.isLow();
         }
 
-        /// Las horas quedan vacías: las asigna `DoseScheduleCalculator`.
+        /// Las horas quedan vacías: las asigna `DoseScheduleCalculator` cuando el usuario dice su primera toma.
         public Medicine toMedicine(String id) {
             Frequency read = frequency.reliableValue();
             boolean unreadableDetails = Stream.of(route, durationDays, instructions).anyMatch(Field::isLow);
@@ -114,6 +114,7 @@ public record ReadingResult(List<MedicineReading> medicines, IllegibleReason rea
                     read == null ? List.of() : read.mealMoments(),
                     List.of(),
                     durationDays.reliableValue(),
+                    null,
                     null,
                     instructions.reliableValue(),
                     StatusEnum.PENDING,

@@ -5,6 +5,7 @@ import static com.mediai.senior.domain.Fixtures.active;
 import static com.mediai.senior.domain.Fixtures.every;
 import static com.mediai.senior.domain.Fixtures.medicine;
 import static com.mediai.senior.domain.Fixtures.pending;
+import static com.mediai.senior.domain.Fixtures.startingAt;
 import static com.mediai.senior.domain.Fixtures.timesPerDay;
 import static com.mediai.senior.domain.Fixtures.withMeals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -14,12 +15,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.mediai.senior.domain.enums.MealMoment;
+import com.mediai.senior.domain.models.Medicine;
 import com.mediai.senior.domain.models.Prescription;
 import com.mediai.senior.domain.valueobjects.DoseAdministration;
 import com.mediai.senior.domain.valueobjects.ScheduledDose;
@@ -29,15 +32,73 @@ class DoseScheduleCalculatorTest {
     private final DoseScheduleCalculator calculator = new DoseScheduleCalculator();
 
     @Test
-    void everyEightHoursStartsAtSix() {
-        assertEquals(hours(6, 14, 22), every(8, 5).hours());
-        assertEquals(hours(6, 14, 22), timesPerDay(3).hours());
+    void everyEightHoursCountsFromTheFirstDose() {
+        Medicine medicine = startingAt(at(14, 9, 20), every(8, 5));
+
+        assertEquals(at(14, 9, 20), medicine.firstDose());
+        assertEquals(List.of(LocalTime.of(9, 20), LocalTime.of(17, 20), LocalTime.of(1, 20)), medicine.hours());
+        assertEquals(medicine.hours(), startingAt(at(14, 9, 20), timesPerDay(3)).hours());
+
+        List<LocalDateTime> doses = allDoses(medicine);
+        assertEquals(List.of(at(14, 9, 20), at(14, 17, 20), at(15, 1, 20)), doses.subList(0, 3));
+        assertEquals(15, doses.size());
     }
 
     @Test
-    void oncePerDayAndFourTimesPerDay() {
-        assertEquals(hours(6), timesPerDay(1).hours());
-        assertEquals(hours(6, 12, 18, 0), timesPerDay(4).hours());
+    void everyTenHoursChangesItsHoursEachDay() {
+        Medicine medicine = startingAt(at(14, 9, 20), every(10, 5));
+
+        assertEquals(List.of(), medicine.hours());
+        List<LocalDateTime> doses = allDoses(medicine);
+        assertEquals(List.of(at(14, 9, 20), at(14, 19, 20), at(15, 5, 20), at(15, 15, 20)), doses.subList(0, 4));
+        assertEquals(12, doses.size());
+    }
+
+    @Test
+    void intervalsLongerThanADay() {
+        assertEquals(List.of(at(14, 9, 20), at(16, 9, 20), at(18, 9, 20)),
+                allDoses(startingAt(at(14, 9, 20), every(48, 5))));
+    }
+
+    @Test
+    void theEarlyMorningIsTheEndOfTheDay() {
+        assertEquals(hours(6, 12, 18, 0), startingAt(at(14, 12, 0), timesPerDay(4)).hours());
+        assertEquals(hours(6), startingAt(at(14, 6, 0), timesPerDay(1)).hours());
+    }
+
+    @Test
+    void schedulingDoesNotTouchWhatAlreadyHasAScheduleOrDoesNotGoByClock() {
+        for (Medicine medicine : List.of(every(8, 5), startingAt(at(14, 9, 20), every(10, 5)), timesPerDay(5),
+                withMeals(1, MealMoment.LUNCH), medicine("X", 8, null, true, List.of(), 5, "si hay dolor")))
+            assertEquals(medicine, calculator.schedule(medicine, at(14, 20, 0)));
+    }
+
+    @Test
+    void aChangeOfDoseContinuesTheRhythm() {
+        Medicine current = startingAt(at(14, 9, 20), every(10, 5));
+
+        assertEquals(at(15, 5, 20), calculator.continueRhythm(current, at(14, 21, 0)).firstDose());
+        assertEquals(at(14, 19, 20), calculator.continueRhythm(current, at(14, 20, 20)).firstDose(),
+                "Todavía se puede marcar");
+        assertEquals(at(14, 9, 20), calculator.continueRhythm(current, at(14, 6, 0)).firstDose(),
+                "Aún no ha empezado");
+        assertEquals(current.withStartDate(MONDAY),
+                calculator.continueRhythm(current.withStartDate(MONDAY), at(16, 9, 0)), "No cambió nada");
+    }
+
+    @Test
+    void theNextDoseOfEachMedicineSkipsTheTakenOnes() {
+        Medicine daily = startingAt(at(14, 9, 20), medicine("Losartán", 8, null, false, List.of(), 5, ""));
+        Medicine weekly = startingAt(at(14, 9, 20), medicine("Alendronato", 168, null, false, List.of(), 30, ""));
+        List<Prescription> active = List.of(active(daily, weekly, timesPerDay(5)));
+        List<DoseAdministration> taken = calculator.dosesInWindow(active, at(14, 9, 20)).stream()
+                .map(dose -> DoseAdministration.of(dose, at(14, 9, 20))).toList();
+
+        assertEquals(List.of(at(14, 9, 20), at(14, 9, 20)),
+                times(List.copyOf(calculator.nextDoses(active, List.of(), at(14, 10, 20)).values())));
+        Map<String, ScheduledDose> next = calculator.nextDoses(active, taken, at(14, 9, 30));
+        assertEquals(at(14, 17, 20), next.get(daily.id()).dateTime());
+        assertEquals(at(21, 9, 20), next.get(weekly.id()).dateTime());
     }
 
     @ParameterizedTest
@@ -118,7 +179,7 @@ class DoseScheduleCalculatorTest {
         Prescription first = active(medicine("Losartán", 24, null, false, List.of(), 5, ""));
         Prescription second = active(medicine("Metformina", 12, null, false, List.of(), 5, ""));
 
-        List<ScheduledDose> doses = calculator.upcomingDoses(List.of(first, second), at(14, 12, 0));
+        List<ScheduledDose> doses = calculator.upcomingDoses(List.of(first, second), at(14, 12, 0)).subList(0, 6);
 
         assertEquals(List.of("Metformina", "Losartán", "Metformina", "Metformina", "Losartán", "Metformina"),
                 doses.stream().map(dose -> dose.medicine().name()).toList());
@@ -137,7 +198,8 @@ class DoseScheduleCalculatorTest {
 
     @Test
     void upcomingDosesAreSortedAcrossDays() {
-        List<ScheduledDose> doses = calculator.upcomingDoses(List.of(active(every(12, 5))), at(14, 20, 0));
+        List<ScheduledDose> doses = calculator.upcomingDoses(List.of(active(every(12, 5))), at(14, 20, 0))
+                .subList(0, 4);
 
         assertEquals(List.of(at(15, 6, 0), at(15, 18, 0), at(16, 6, 0), at(16, 18, 0)), times(doses));
     }
@@ -154,6 +216,10 @@ class DoseScheduleCalculatorTest {
 
         assertTrue(taken.covers(doses.getFirst()));
         assertFalse(taken.covers(doses.get(1)));
+    }
+
+    private List<LocalDateTime> allDoses(Medicine medicine) {
+        return times(calculator.dosesBetween(List.of(active(medicine)), at(13, 0, 0), at(31, 0, 0)));
     }
 
     private static List<LocalTime> hours(int... hours) {
