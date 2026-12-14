@@ -1,0 +1,56 @@
+plugins {
+    id 'java'
+}
+
+group = "com.mediai.senior"
+version = "1.0.0"
+
+java {
+    toolchain {
+        languageVersion.set(JavaLanguageVersion.of(25))
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    // AWS Lambda
+    implementation 'com.amazonaws:aws-lambda-java-core:1.4.1'
+    implementation 'com.amazonaws:aws-lambda-java-events:3.16.1'
+
+    // AWS SDK v2: Bedrock, DynamoDB, S3, Polly y Cognito, con el cliente HTTP liviano para arrancar rápido
+    implementation platform('software.amazon.awssdk:bom:2.60.4')
+    implementation 'software.amazon.awssdk:bedrockruntime'
+    implementation 'software.amazon.awssdk:dynamodb'
+    implementation 'software.amazon.awssdk:s3'
+    implementation 'software.amazon.awssdk:polly'
+    implementation 'software.amazon.awssdk:cognitoidentityprovider'
+    implementation 'software.amazon.awssdk:url-connection-client'
+
+    // JSON de la API y de las recetas guardadas
+    implementation platform('com.fasterxml.jackson:jackson-bom:2.19.4')
+    implementation 'com.fasterxml.jackson.core:jackson-databind'
+    implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
+
+    // Testing
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    // DynamoDB de verdad dentro de la prueba, sin Docker ni cuenta de AWS
+    testImplementation 'software.amazon.dynamodb:DynamoDBLocal:3.3.2'
+    // Solo para LiveReadingTest: lee la sesión que deja `aws login`
+    testRuntimeOnly 'software.amazon.awssdk:signin'
+}
+
+// Todos los clientes usan url-connection-client: estos solo agrandan el paquete y el arranque
+configurations.runtimeClasspath {
+    exclude group: 'software.amazon.awssdk', module: 'apache-client'
+    exclude group: 'software.amazon.awssdk', module: 'apache5-client'
+    exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
