@@ -71,6 +71,7 @@ Todas las rutas exigen `Authorization: Bearer <access token>`. Sin un token vál
 - Las fechas y horas van sin zona y son las del reloj de la persona. Se muestran y se devuelven tal cual: `toISOString()` las cambiaría a UTC.
 - Donde aparece `message`, trae `phrases` (texto para mostrar, en orden) y `audioUrl` (enlace a un MP3 con esas mismas frases). `audioUrl` sirve durante 1 hora y es `null` si no se pudo generar la voz: en ese caso se muestra solo el texto.
 - Los `medicineId` y `prescriptionId` son UUID que entrega la API.
+- Un campo que no existe en el cuerpo de la petición responde 400, con la lista de los que se aceptan.
 
 ### 1. `GET /prescriptions/upload-url`: pedir dónde subir la foto
 
@@ -181,7 +182,7 @@ Responde 204 sin cuerpo. Repetir la llamada no duplica la toma.
 
 | Estado | `error` | Causa |
 |---|---|---|
-| 400 | `INVALID_REQUEST` | Falta un campo o no cumple el formato; `message` es para quien programa |
+| 400 | `INVALID_REQUEST` | Falta un campo, no cumple el formato o no existe; `message` es para quien programa |
 | 401 | (lo responde API Gateway) | Token ausente o vencido |
 | 404 | `PRESCRIPTION_NOT_FOUND` | No existe, es de otra persona, venció sin confirmar o la foto no se subió |
 | 404 | `DOSE_NOT_FOUND` | Esa toma no está en la ventana actual |

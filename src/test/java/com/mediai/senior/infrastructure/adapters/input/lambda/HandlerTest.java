@@ -111,8 +111,9 @@ class HandlerTest {
     void theUserComesOnlyFromTheToken() {
         app.read(RX, every(8, "Losartán"));
 
-        assertEquals(404, handler.handleRequest(event("POST /prescriptions/{id}/confirmation",
-                "{\"userId\":\"" + USER + "\"}", "user-2").withPathParameters(Map.of("id", RX)).build(), null).getStatusCode());
+        assertEquals(404, handler.handleRequest(event("POST /prescriptions/{id}/confirmation", null, "user-2")
+                .withPathParameters(Map.of("id", RX)).build(), null).getStatusCode());
+        assertEquals(400, confirm(RX, "{\"userId\":\"" + USER + "\"}").getStatusCode());
         assertEquals(401, handler.handleRequest(APIGatewayV2HTTPEvent.builder()
                 .withRouteKey("GET /doses/current").build(), null).getStatusCode());
     }
@@ -128,6 +129,23 @@ class HandlerTest {
         assertEquals(400, call("POST /doses", "{\"medicineId\":\"" + RX + "\"}").getStatusCode());
         assertEquals(400, call("POST /doses", "{\"medicineId\":\"" + RX + "\",\"dateTime\":\"ayer\"}")
                 .getStatusCode());
+    }
+
+    @Test
+    void anUnknownFieldIsRejectedInsteadOfIgnored() throws IOException {
+        app.readAndConfirm(RX, every(8, "Losartán"));
+        app.read(OTHER_RX, every(8, "Metformina"));
+
+        APIGatewayV2HTTPResponse response = confirm(OTHER_RX, "{\"reemplaza\":\"" + RX + "\"}");
+        assertEquals(400, response.getStatusCode());
+        assertEquals("INVALID_REQUEST", json(response).get("error").asText());
+        assertEquals("El cuerpo trae un campo desconocido. Se aceptan: answer, replacedPrescriptionId",
+                json(response).get("message").asText());
+        assertEquals(1, json(call("GET /medicines", null)).get("steps").size(), "No se guardó la receta nueva");
+
+        assertEquals(400, read(RX, "{\"intento\":2}").getStatusCode());
+        assertEquals(400, call("POST /doses", "{\"medicineId\":\"" + RX
+                + "\",\"dateTime\":\"2026-12-14T14:00:00\",\"fechaHora\":\"2026-12-14T14:00:00\"}").getStatusCode());
     }
 
     @Test

@@ -9,15 +9,16 @@ import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import com.amazonaws.services.lambda.runtime.Context;
 import com.amazonaws.services.lambda.runtime.RequestHandler;
 import com.amazonaws.services.lambda.runtime.events.APIGatewayV2HTTPEvent;
 import com.amazonaws.services.lambda.runtime.events.APIGatewayV2HTTPResponse;
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.mediai.senior.application.ports.input.ConfirmPrescriptionUseCase.ChangeAnswer;
@@ -43,10 +44,10 @@ public class Handler implements RequestHandler<APIGatewayV2HTTPEvent, APIGateway
 
     private static final Logger LOG = System.getLogger(Handler.class.getName());
 
+    /** Rechaza los campos que no conoce: ignorar uno mal escrito sumaría una receta en vez de reemplazarla. */
     private static final ObjectMapper JSON = JsonMapper.builder()
             .addModule(new JavaTimeModule())
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .build();
 
     /** Zona de la persona, como "Europe/Madrid": decide qué hora es para ella. */
@@ -204,6 +205,10 @@ public class Handler implements RequestHandler<APIGatewayV2HTTPEvent, APIGateway
                     : JSON.readValue(body, type);
             if (value != null)
                 return value;
+        } catch (UnrecognizedPropertyException e) {
+            throw new InvalidRequestException("El cuerpo trae un campo desconocido. Se aceptan: "
+                    + e.getKnownPropertyIds().stream().map(String::valueOf).sorted()
+                            .collect(Collectors.joining(", ")));
         } catch (JsonProcessingException | IllegalArgumentException e) {
             // El detalle repetiría lo que se envió.
         }
