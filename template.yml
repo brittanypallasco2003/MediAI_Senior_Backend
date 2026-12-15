@@ -104,10 +104,6 @@ Resources:
       VerificationMessageTemplate:
         DefaultEmailOption: CONFIRM_WITH_CODE
         EmailSubject: Su código de MediAI Senior
-        # Cognito usa esta misma plantilla al registrarse y al recuperar la contraseña,
-        # así que el texto no menciona ninguno de los dos casos. Estilos en línea:
-        # muchos clientes de correo ignoran <style>.
-        EmailMessage: |
           <div style="background:#f4f6f8;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px;">
               <tr>
@@ -277,7 +273,6 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Handler: com.mediai.senior.infrastructure.adapters.input.lambda.PostConfirmationHandler::handleRequest
-      # Cognito espera 5 s como máximo; con más memoria, Java arranca más rápido.
       MemorySize: 1024
       Timeout: 5
       Events:
@@ -285,7 +280,6 @@ Resources:
           Type: Cognito
           Properties: { UserPool: !Ref Usuarios, Trigger: PostConfirmation }
 
-  # Va aparte: dentro de la función, el User Pool y la función dependerían el uno del otro.
   PermisoAsignarRol:
     Type: AWS::IAM::Policy
     Properties:
