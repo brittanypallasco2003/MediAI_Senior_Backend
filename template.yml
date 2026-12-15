@@ -104,7 +104,6 @@ Resources:
       VerificationMessageTemplate:
         DefaultEmailOption: CONFIRM_WITH_CODE
         EmailSubject: Su código de MediAI Senior
-        EmailMessage: |
           <div style="background:#f4f6f8;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px;">
               <tr>
@@ -281,7 +280,6 @@ Resources:
           Type: Cognito
           Properties: { UserPool: !Ref Usuarios, Trigger: PostConfirmation }
 
-  # Va aparte: dentro de la función, el User Pool y la función dependerían el uno del otro.
   PermisoAsignarRol:
     Type: AWS::IAM::Policy
     Properties:
