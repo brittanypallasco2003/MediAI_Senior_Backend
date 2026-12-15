@@ -104,7 +104,23 @@ Resources:
       VerificationMessageTemplate:
         DefaultEmailOption: CONFIRM_WITH_CODE
         EmailSubject: Su código de MediAI Senior
-        EmailMessage: 'Su código de MediAI Senior es {####}. No lo comparta con nadie.'
+        EmailMessage: |
+          <div style="background:#f4f6f8;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px;">
+              <tr>
+                <td style="background:#0f5c8c;color:#ffffff;padding:20px 28px;border-radius:12px 12px 0 0;font-size:24px;font-weight:bold;">MediAI Senior</td>
+              </tr>
+              <tr>
+                <td style="padding:28px;color:#1f2933;font-size:18px;line-height:1.5;">
+                  <p style="margin:0 0 16px;">Hola:</p>
+                  <p style="margin:0 0 20px;">Escriba este código en la aplicación para continuar:</p>
+                  <p style="margin:0 0 20px;text-align:center;font-size:36px;font-weight:bold;letter-spacing:8px;color:#0f5c8c;background:#eaf3f9;padding:16px;border-radius:8px;">{####}</p>
+                  <p style="margin:0 0 12px;">No comparta este código con nadie. El equipo de MediAI Senior nunca se lo pedirá.</p>
+                  <p style="margin:0;color:#52606d;font-size:16px;">Si usted no hizo esta solicitud, puede ignorar este correo.</p>
+                </td>
+              </tr>
+            </table>
+          </div>
 
   GrupoAdultoMayor:
     Type: AWS::Cognito::UserPoolGroup
@@ -258,7 +274,6 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Handler: com.mediai.senior.infrastructure.adapters.input.lambda.PostConfirmationHandler::handleRequest
-      # Cognito espera 5 s como máximo; con más memoria, Java arranca más rápido.
       MemorySize: 1024
       Timeout: 5
       Events:
@@ -266,7 +281,6 @@ Resources:
           Type: Cognito
           Properties: { UserPool: !Ref Usuarios, Trigger: PostConfirmation }
 
-  # Va aparte: dentro de la función, el User Pool y la función dependerían el uno del otro.
   PermisoAsignarRol:
     Type: AWS::IAM::Policy
     Properties:
